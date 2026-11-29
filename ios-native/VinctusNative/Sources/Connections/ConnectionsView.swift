@@ -52,6 +52,13 @@ struct ConnectionsView: View {
     .vinctusTopBar()
     .task(id: uid) {
       await vm.load(uid: uid)
+      // Screenshot builds open a sheet with `-VinctusConnectionsSheet project|encounter|encounterDetail`.
+      switch AppRepos.demoArgument("-VinctusConnectionsSheet") {
+      case "project": isCreatingCollaboration = true
+      case "encounter": isCreatingEncounter = true
+      case "encounterDetail": openedEncounter = vm.encounters.first
+      default: break
+      }
     }
     .refreshOnTabReturn {
       await vm.load(uid: uid)
@@ -417,7 +424,19 @@ enum ConnectionsFormat {
     if minutes < 60 { return "Hace \(minutes) min" }
     let hours = minutes / 60
     if hours < 24 { return "Hace \(hours) h" }
-    return "Hace \(hours / 24) d"
+    let days = hours / 24
+    if days < 7 { return "Hace \(days) d" }
+    return shortDate(date, now: now)
+  }
+
+  /// "14 feb", or "3 dic 2025" when it is from another year.
+  static func shortDate(_ date: Date, now: Date = Date()) -> String {
+    let calendar = Calendar(identifier: .gregorian)
+    let formatter = DateFormatter()
+    formatter.locale = spanish
+    formatter.calendar = calendar
+    formatter.dateFormat = calendar.isDate(date, equalTo: now, toGranularity: .year) ? "d MMM" : "d MMM yyyy"
+    return formatter.string(from: date).replacingOccurrences(of: ".", with: "")
   }
 
   static func day(_ date: Date?) -> String {
@@ -473,7 +492,8 @@ enum ConnectionsFormat {
     let formatter = DateFormatter()
     formatter.locale = spanish
     formatter.dateFormat = "EEEE d 'de' MMMM, HH:mm"
-    return formatter.string(from: date).capitalized(with: spanish)
+    let text = formatter.string(from: date)
+    return text.prefix(1).uppercased() + text.dropFirst()
   }
 
   static func place(city: String?, venue: String?) -> String? {

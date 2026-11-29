@@ -81,10 +81,16 @@ struct PostDetailView: View {
               .padding(.top, 6)
           }
 
+          Rectangle()
+            .fill(VinctusTokens.Color.border.opacity(0.7))
+            .frame(height: 0.5)
+            .padding(.horizontal, 16)
+            .padding(.top, 18)
+
           comments
             .id("comments")
             .padding(.horizontal, 16)
-            .padding(.top, VinctusTokens.Spacing.xl)
+            .padding(.top, VinctusTokens.Spacing.lg)
             .padding(.bottom, VinctusTokens.Spacing.xl)
         }
       }
@@ -124,7 +130,7 @@ struct PostDetailView: View {
     let sources = photos.isEmpty ? [item.imageURL].compactMap { $0 } : photos.map(\.url)
     return TabView {
       ForEach(Array(sources.enumerated()), id: \.offset) { index, source in
-        PostImageView(source: source)
+        PostImageView(source: source, contentMode: .fit)
           .clipped()
           .accessibilityLabel(sources.count > 1 ? "Foto \(index + 1) de \(sources.count)" : "Foto de la publicación")
       }
@@ -186,10 +192,21 @@ struct PostDetailView: View {
 
   private var comments: some View {
     VStack(alignment: .leading, spacing: VinctusTokens.Spacing.md) {
-      Text("Comentarios (\(displayCommentCount))")
-        .font(VinctusTokens.Typography.serif(22))
-        .foregroundStyle(VinctusTokens.Color.textPrimary)
-        .accessibilityAddTraits(.isHeader)
+      // The count in the system font: Playfair's old-style figures make a 0 look like an "o".
+      HStack(alignment: .center, spacing: 8) {
+        Text("Comentarios")
+          .font(VinctusTokens.Typography.serif(22))
+          .foregroundStyle(VinctusTokens.Color.textPrimary)
+        Text("\(displayCommentCount)")
+          .font(.caption.weight(.semibold).monospacedDigit())
+          .foregroundStyle(VinctusTokens.Color.textSecondary)
+          .padding(.horizontal, 8)
+          .padding(.vertical, 3)
+          .background(VinctusTokens.Color.surface2, in: Capsule())
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel(displayCommentCount == 1 ? "1 comentario" : "\(displayCommentCount) comentarios")
+      .accessibilityAddTraits(.isHeader)
 
       composer
 
@@ -212,11 +229,20 @@ struct PostDetailView: View {
       if vm.isLoadingComments, vm.comments.isEmpty {
         commentSkeleton
       } else if visibleComments.isEmpty {
-        Text("Aún no hay comentarios.")
-          .font(.footnote)
-          .foregroundStyle(VinctusTokens.Color.textMuted)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, VinctusTokens.Spacing.lg)
+        VStack(spacing: 8) {
+          Image(systemName: "bubble.left.and.bubble.right")
+            .font(.system(size: 26))
+            .foregroundStyle(VinctusTokens.Color.accent.opacity(0.75))
+            .accessibilityHidden(true)
+          Text("Aún no hay comentarios")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(VinctusTokens.Color.textSecondary)
+          Text("Sé quien abra la conversación.")
+            .font(.footnote)
+            .foregroundStyle(VinctusTokens.Color.textMuted)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 28)
       } else {
         ForEach(visibleComments) { comment in
           CommentRow(postID: item.id, comment: comment) {
