@@ -23,6 +23,8 @@ struct MessagesListView: View {
   @State private var isCreatingGroup = AppRepos.demoArgument("-VinctusCreateGroup") != nil
   @State private var openedGroupID: String?
   @State private var createdGroupWarning: String?
+  /// A tapped push alert of a chat (MainTabView brings Mensajes to the front).
+  @ObservedObject private var pushRouter = PushRouter.shared
 
   init(
     repo: ChatRepo,
@@ -174,11 +176,26 @@ struct MessagesListView: View {
         openedConversation = vm.conversations.first { $0.id == id }
       }
     }
+    // The chat of a tapped alert opens as soon as it is in the list.
+    .onChange(of: pushRouter.pending, initial: true) { _, _ in
+      openPushedConversation()
+    }
+    .onChange(of: vm.conversations) { _, _ in
+      openPushedConversation()
+    }
     .refreshable {
       vm.stop()
       vm.start()
       await myGroups.load(uid: authVM.currentUserID, repo: groupsRepo)
     }
+  }
+
+  private func openPushedConversation() {
+    guard case .conversation(let id)? = pushRouter.pending,
+          let conversation = vm.conversations.first(where: { $0.id == id })
+    else { return }
+    pushRouter.pending = nil
+    openedConversation = conversation
   }
 
   // MARK: Your groups

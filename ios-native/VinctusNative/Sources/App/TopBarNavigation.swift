@@ -8,6 +8,11 @@ private struct VinctusTopBarModifier: ViewModifier {
   @State private var isCreatingPost = AppRepos.demoArgument("-VinctusOpenComposer") != nil
   @State private var isShowingAI = false
   @State private var isShowingNotifications = false
+  /// A tapped push alert about a post or a person, opened by the selected tab's top bar.
+  @ObservedObject private var pushRouter = PushRouter.shared
+  @Environment(\.isActiveTab) private var isActiveTab
+  @State private var pushedPost: FeedItem?
+  @State private var pushedUserID: String?
 
   func body(content: Content) -> some View {
     content
@@ -29,6 +34,18 @@ private struct VinctusTopBarModifier: ViewModifier {
       .navigationDestination(isPresented: $isShowingNotifications) {
         NotificationsView()
       }
+      .navigationDestination(item: $pushedPost) { item in
+        PostDetailView(item: item, profileRepo: AppRepos.profile(), commentsRepo: AppRepos.postComments())
+      }
+      .navigationDestination(item: $pushedUserID) { userID in
+        ProfileView(repo: AppRepos.profile(), userID: userID)
+      }
+      .onChange(of: pushRouter.pending, initial: true) { _, _ in
+        openPushDestination()
+      }
+      .onChange(of: isActiveTab) { _, _ in
+        openPushDestination()
+      }
       .task {
         await badge.refresh()
       }
@@ -45,6 +62,28 @@ private struct VinctusTopBarModifier: ViewModifier {
           isShowingAI = true
         }
       }
+  }
+
+  /// Opens the post or the profile of a tapped alert; a post that can't be read (deleted, or no
+  /// longer visible) opens Notificaciones instead.
+  private func openPushDestination() {
+    guard isActiveTab else { return }
+    switch pushRouter.pending {
+    case .profile(let userID)?:
+      pushRouter.pending = nil
+      pushedUserID = userID
+    case .post(let postID)?:
+      pushRouter.pending = nil
+      Task {
+        if let item = try? await AppRepos.notifications().fetchPost(id: postID) {
+          pushedPost = item
+        } else {
+          isShowingNotifications = true
+        }
+      }
+    case .conversation?, nil:
+      break
+    }
   }
 }
 

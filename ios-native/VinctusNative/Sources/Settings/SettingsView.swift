@@ -81,6 +81,8 @@ struct SettingsView: View {
         Text("Toca para permitir o retirar el permiso. Sin permiso, Chat con IA y Arena IA no envían nada.")
       }
 
+      PushSettingsSection(userID: authVM.currentUserID)
+
       PrivacyChoicesSection(viewModel: viewModel, userID: authVM.currentUserID)
 
       Section {

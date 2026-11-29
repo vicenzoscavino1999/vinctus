@@ -52,17 +52,24 @@ targets:
         TARGETED_DEVICE_FAMILY: '1'
         CODE_SIGN_ENTITLEMENTS: Resources/VinctusNative.entitlements
         INFOPLIST_FILE: Resources/Info.plist
+      # APS_ENVIRONMENT goes into the entitlements: Apple's push service for builds run from
+      # Xcode (development) and for TestFlight / the App Store (production).
       configs:
         DebugDev:
           VINCTUS_ENV: dev
+          APS_ENVIRONMENT: development
         DebugStaging:
           VINCTUS_ENV: staging
+          APS_ENVIRONMENT: development
         DebugProd:
           VINCTUS_ENV: prod
+          APS_ENVIRONMENT: development
         ReleaseStaging:
           VINCTUS_ENV: staging
+          APS_ENVIRONMENT: production
         ReleaseProd:
           VINCTUS_ENV: prod
+          APS_ENVIRONMENT: production
     # GOOGLE_REVERSED_CLIENT_ID lives here (and in the uncommitted *.local.xcconfig overrides),
     # not in `settings`, because target settings would override the xcconfig value.
     configFiles:
@@ -80,6 +87,8 @@ targets:
         product: FirebaseFirestore
       - package: Firebase
         product: FirebaseFunctions
+      - package: Firebase
+        product: FirebaseMessaging
       - package: Firebase
         product: FirebaseStorage
       - package: GoogleSignIn
