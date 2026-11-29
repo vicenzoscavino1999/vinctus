@@ -15,6 +15,7 @@ import {
 } from '@/shared/lib/devMetrics';
 import { db } from '@/shared/lib/firebase';
 import { COLLECTIONS } from '@/shared/lib/firestore/firestoreContract';
+import { PRESENCE_CHOICES_EVENT } from './presence';
 
 type AccountVisibility = 'public' | 'private';
 
@@ -486,5 +487,16 @@ export async function updatePrivacySettings(
     },
     { merge: true },
   );
+  // Saving happens while active, so the time is fresh; none when both are off.
+  const sharesPresence = settings.showOnlineStatus || settings.showLastActive;
+  batch.set(doc(db, COLLECTIONS.presence, uid), {
+    lastActiveAt: sharesPresence ? serverTimestamp() : null,
+    showOnline: settings.showOnlineStatus,
+    showLastActive: settings.showLastActive,
+    updatedAt: serverTimestamp(),
+  });
   await batch.commit();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(PRESENCE_CHOICES_EVENT));
+  }
 }

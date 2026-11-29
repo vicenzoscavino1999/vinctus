@@ -23,6 +23,7 @@ export const COLLECTIONS = {
   arenaDebates: 'arenaDebates',
   arenaUsage: 'arenaUsage',
   conversations: 'conversations',
+  presence: 'presence',
 } as const;
 
 /** Firestore subcollections, with the documents they live under. */

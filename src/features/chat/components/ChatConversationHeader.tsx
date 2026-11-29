@@ -1,11 +1,14 @@
 import { ArrowLeft, Info, Users } from 'lucide-react';
 import type { ConversationRead } from '@/features/chat/api';
+import PresenceLabel from '@/features/presence/components/PresenceLabel';
 
 type Props = {
   conversation: ConversationRead;
   title: string;
   /** The person's photo or the group's icon. */
   photoURL?: string | null;
+  /** The other person in a direct chat, for "En línea" / "Activo hace X". */
+  otherUid?: string | null;
   onBack: () => void;
   onOpenDetails: () => void;
 };
@@ -15,6 +18,7 @@ const ChatConversationHeader = ({
   conversation,
   title,
   photoURL,
+  otherUid,
   onBack,
   onOpenDetails,
 }: Props) => {
@@ -52,7 +56,11 @@ const ChatConversationHeader = ({
         <div className="min-w-0">
           <h2 className="truncate text-[15px] font-semibold text-white">{title}</h2>
           <span className="block truncate text-xs text-neutral-500">
-            {isGroup ? 'Grupo · ver detalles' : 'Ver detalles'}
+            {isGroup ? (
+              'Grupo · ver detalles'
+            ) : (
+              <PresenceLabel uid={otherUid} fallback="Ver detalles" />
+            )}
           </span>
         </div>
       </button>

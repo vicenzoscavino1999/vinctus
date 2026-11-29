@@ -224,6 +224,31 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
+    // presence/{uid}: "Mostrar en línea" and "Mostrar última vez activo". The owner rewrites the
+    // whole document; with both choices off it holds no time. Blocked people can't read it, and
+    // for a private account only people who follow each other in some direction can.
+    function isValidPresenceWrite() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['lastActiveAt', 'showOnline', 'showLastActive', 'updatedAt'])
+        && data.keys().hasAll(['lastActiveAt', 'showOnline', 'showLastActive', 'updatedAt'])
+        && data.showOnline is bool
+        && data.showLastActive is bool
+        && (data.lastActiveAt == null
+          || (data.lastActiveAt == request.time && (data.showOnline || data.showLastActive)))
+        && data.updatedAt == request.time;
+    }
+
+    match /presence/{uid} {
+      allow read: if isAuthenticated()
+        && (request.auth.uid == uid
+          || (!isConversationBlocked(request.auth.uid, uid)
+            && (isAccountPublic(uid)
+              || isFollower(request.auth.uid, uid)
+              || isFollower(uid, request.auth.uid))));
+      allow create, update: if isOwner(uid) && isValidPresenceWrite();
+      allow delete: if isOwner(uid);
+    }
+
     function isValidFriendRequestCreate() {
       let data = request.resource.data;
       return data.keys().hasOnly([

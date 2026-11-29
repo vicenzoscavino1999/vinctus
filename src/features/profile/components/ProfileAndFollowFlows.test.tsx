@@ -62,6 +62,10 @@ vi.mock('@/shared/lib/compression', () => ({
   compressToWebp: vi.fn(),
 }));
 
+vi.mock('@/features/presence/components/PresenceLabel', () => ({
+  default: () => null,
+}));
+
 vi.mock('@/features/posts/components/ProfilePostsGrid', () => ({
   default: () => <div data-testid="profile-posts-grid" />,
 }));

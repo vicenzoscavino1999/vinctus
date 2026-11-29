@@ -1013,6 +1013,65 @@ describe('Firestore Rules - critical access controls', () => {
     );
   });
 
+  it('lets only the owner write presence, with no time when both choices are off', async () => {
+    const env = await getRulesTestEnv();
+    const userAdb = env.authenticatedContext('user_a').firestore();
+    const userBdb = env.authenticatedContext('user_b').firestore();
+    const presence = (overrides: Record<string, unknown> = {}) => ({
+      lastActiveAt: serverTimestamp(),
+      showOnline: true,
+      showLastActive: false,
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    });
+
+    await assertSucceeds(userAdb.doc('presence/user_a').set(presence()));
+    await assertFails(userBdb.doc('presence/user_a').set(presence()));
+    // A made-up time, a time with both choices off, or extra fields are refused.
+    await assertFails(
+      userAdb.doc('presence/user_a').set(presence({ lastActiveAt: new Date('2030-01-01') })),
+    );
+    await assertFails(
+      userAdb.doc('presence/user_a').set(presence({ showOnline: false, showLastActive: false })),
+    );
+    await assertSucceeds(
+      userAdb
+        .doc('presence/user_a')
+        .set(presence({ lastActiveAt: null, showOnline: false, showLastActive: false })),
+    );
+    await assertFails(userAdb.doc('presence/user_a').set(presence({ online: true })));
+  });
+
+  it('hides presence from blocked people and, for private accounts, from strangers', async () => {
+    const env = await getRulesTestEnv();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db
+        .doc('users_public/user_a')
+        .set({ displayName: 'Alice', accountVisibility: 'public' });
+      await db.doc('users_public/user_b').set({ displayName: 'Bob', accountVisibility: 'private' });
+      for (const uid of ['user_a', 'user_b']) {
+        await db.doc(`presence/${uid}`).set({
+          lastActiveAt: new Date('2026-01-01T00:00:00Z'),
+          showOnline: true,
+          showLastActive: true,
+          updatedAt: new Date('2026-01-01T00:00:00Z'),
+        });
+      }
+    });
+    await seedBlockedUser('user_a', 'user_d');
+    await seedFollower('user_b', 'user_c');
+
+    const read = (viewer: string, owner: string) =>
+      env.authenticatedContext(viewer).firestore().doc(`presence/${owner}`).get();
+
+    await assertSucceeds(read('user_c', 'user_a'));
+    await assertFails(read('user_d', 'user_a'));
+    await assertSucceeds(read('user_c', 'user_b'));
+    await assertFails(read('user_d', 'user_b'));
+    await assertFails(env.unauthenticatedContext().firestore().doc('presence/user_a').get());
+  });
+
   it('protects user counters and validates profile text limits on users and users_public', async () => {
     const env = await getRulesTestEnv();
     await env.withSecurityRulesDisabled(async (ctx) => {
