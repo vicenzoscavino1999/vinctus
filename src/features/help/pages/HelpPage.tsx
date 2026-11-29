@@ -1,213 +1,235 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, ChevronDown, Search } from 'lucide-react';
+import {
+  ChevronDown,
+  FileText,
+  LifeBuoy,
+  Mail,
+  MessageCircleQuestion,
+  Scale,
+  Search,
+  ShieldAlert,
+  Users,
+  X,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import SupportModal from '@/features/help/components/SupportModal';
+import { FAQ_TOPICS, filterFaq } from '@/features/help/faq';
+import {
+  SettingsGroup,
+  SettingsHeader,
+  SettingsLinkRow,
+  SettingsRow,
+} from '@/features/settings/components/SettingsList';
 import { LEGAL_COPY, LEGAL_LINKS } from '@/shared/constants';
 
-type FaqItem = {
-  id: string;
-  question: string;
-  answer: string;
-};
-
-const FAQ_ITEMS: FaqItem[] = [
-  {
-    id: 'profile',
-    question: '¿Cómo cambio mi foto o datos de perfil?',
-    answer: 'Perfil > Editar > Guardar.',
-  },
-  {
-    id: 'password',
-    question: '¿Cómo recupero mi contraseña?',
-    answer:
-      "En el inicio de sesión toca 'Olvidé mi contraseña' y sigue las instrucciones del correo.",
-  },
-  {
-    id: 'publish',
-    question: '¿Por qué no puedo publicar o comentar?',
-    answer:
-      'Revisa tu conexión. Si persiste, cierra sesión y vuelve a entrar. Si aún falla, envía un reporte desde Ayuda y comentarios.',
-  },
-  {
-    id: 'uploads',
-    question: 'No puedo subir fotos o archivos, ¿qué hago?',
-    answer: 'Verifica permisos de galería/cámara, el tamaño del archivo y tu conexión.',
-  },
-  {
-    id: 'report',
-    question: '¿Cómo reporto un usuario o contenido?',
-    answer:
-      "Si ves el botón '...', usa Reportar. Evaluamos los reportes según las Normas de la comunidad y podemos retirar contenido o limitar cuentas.",
-  },
-  {
-    id: 'report-followup',
-    question: '¿Qué pasa después de enviar un reporte?',
-    answer:
-      'Aplicamos revisión por prioridad. Casos de seguridad: <= 24h. Casos generales: <= 72h. Si falta contexto, soporte te contacta.',
-  },
-  {
-    id: 'delete',
-    question: '¿Cómo borro una publicación?',
-    answer: "Abre tu publicación > '...' > Eliminar.",
-  },
-  {
-    id: 'notifications',
-    question: '¿Cómo funcionan las notificaciones?',
-    answer: 'Ajustes > Notificaciones. Activa o desactiva por tipo.',
-  },
-  {
-    id: 'delete-account',
-    question: '¿Cómo elimino mi cuenta?',
-    answer: 'Configuración > Privacidad y seguridad > Eliminar cuenta.',
-  },
-];
+/** With this many answers or fewer, a search shows them open. */
+const OPEN_RESULTS_LIMIT = 3;
 
 const HelpPage = () => {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0]?.id ?? null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
 
-  const filteredItems = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) return FAQ_ITEMS;
-    return FAQ_ITEMS.filter((item) => {
-      const haystack = `${item.question} ${item.answer}`.toLowerCase();
-      return haystack.includes(normalized);
-    });
-  }, [query]);
+  const topics = useMemo(() => filterFaq(FAQ_TOPICS, query), [query]);
+  const resultCount = topics.reduce((count, topic) => count + topic.items.length, 0);
+  const isSearching = query.trim().length > 0;
+  const opensAll = isSearching && resultCount <= OPEN_RESULTS_LIMIT;
 
   const toggleItem = (id: string) => {
     setOpenId((prev) => (prev === id ? null : id));
   };
 
+  const scrollToTopic = (id: string) => {
+    document.getElementById(`faq-${id}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
     <>
-      <div className="max-w-3xl mx-auto pb-20 fade-in">
-        <header className="flex items-center gap-4 mb-8 sticky top-0 bg-bg/80 backdrop-blur-md py-4 z-10">
-          <button
-            onClick={() => navigate(-1)}
-            className="p-2 hover:bg-white/5 rounded-full transition-colors"
-            aria-label="Volver"
-          >
-            <ArrowLeft size={24} />
-          </button>
-          <div>
-            <h1 className="text-2xl font-semibold">Centro de ayuda</h1>
-            <p className="text-xs text-neutral-500">Respuestas rápidas para dudas comunes</p>
-          </div>
-        </header>
+      <div className="mx-auto max-w-2xl pb-24 fade-in">
+        <SettingsHeader
+          title="Centro de ayuda"
+          subtitle="Respuestas rápidas para dudas comunes"
+          onBack={() => navigate(-1)}
+        />
 
         <div className="space-y-8">
-          <div className="flex items-center gap-3 bg-[#1A1A1A] border border-neutral-800 rounded-2xl px-4 py-3">
-            <Search size={16} className="text-neutral-600" />
+          <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 transition-colors focus-within:border-brand-gold/50">
+            <Search size={17} className="shrink-0 text-neutral-500" aria-hidden="true" />
             <input
+              type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar en el FAQ..."
-              className="bg-transparent text-sm text-white placeholder:text-neutral-600 focus:outline-none w-full"
+              placeholder="Busca tu duda: contraseña, reportar, fotos…"
+              aria-label="Buscar en la ayuda"
+              className="w-full bg-transparent text-[15px] text-white placeholder:text-neutral-500 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
             />
+            {isSearching && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Borrar búsqueda"
+                className="shrink-0 rounded-full p-1 text-neutral-500 transition-colors hover:bg-white/[0.06] hover:text-white"
+              >
+                <X size={15} />
+              </button>
+            )}
           </div>
 
-          <section className="space-y-3">
-            {filteredItems.length === 0 ? (
-              <div className="text-sm text-neutral-500 text-center py-6">
-                No encontramos resultados.
-              </div>
-            ) : (
-              filteredItems.map((item) => {
-                const isOpen = openId === item.id;
-                return (
-                  <div
-                    key={item.id}
-                    className="bg-[#1A1A1A] border border-neutral-800 rounded-2xl overflow-hidden"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleItem(item.id)}
-                      aria-expanded={isOpen}
-                      className="w-full flex items-center justify-between p-4 hover:bg-white/5 transition-colors text-left"
-                    >
-                      <span className="font-medium">{item.question}</span>
-                      <ChevronDown
-                        size={18}
-                        className={`text-neutral-500 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                      />
-                    </button>
-                    {isOpen && (
-                      <div className="px-4 pb-4 text-sm text-neutral-400">{item.answer}</div>
-                    )}
+          {!isSearching && (
+            <nav aria-label="Temas" className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+              {FAQ_TOPICS.map(({ id, title, icon: Icon, items }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => scrollToTopic(id)}
+                  className="flex flex-col items-start gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4 text-left transition-colors hover:border-white/[0.12] hover:bg-white/[0.04]"
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-gold/10 text-brand-gold">
+                    <Icon size={18} aria-hidden="true" />
+                  </span>
+                  <span>
+                    <span className="block text-[15px] font-medium text-white">{title}</span>
+                    <span className="block text-xs text-neutral-500">
+                      {items.length === 1 ? '1 pregunta' : `${items.length} preguntas`}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </nav>
+          )}
+
+          {topics.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-6 py-10 text-center">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-gold/10 text-brand-gold">
+                <MessageCircleQuestion size={20} aria-hidden="true" />
+              </span>
+              <p className="text-[15px] font-medium text-white">
+                No encontramos resultados para “{query.trim()}”.
+              </p>
+              <p className="text-sm text-neutral-500">
+                Prueba con otra palabra o escríbenos y revisamos tu caso.
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsSupportOpen(true)}
+                className="mt-1 rounded-full bg-brand-gold px-5 py-2 text-sm font-semibold text-black transition-colors hover:bg-amber-400"
+              >
+                Contactar soporte
+              </button>
+            </div>
+          ) : (
+            topics.map(({ id, title, items }) => (
+              <section key={id} id={`faq-${id}`} className="scroll-mt-24">
+                <h2 className="mb-2 px-1 text-xs font-medium uppercase tracking-wider text-neutral-500">
+                  {title}
+                </h2>
+                <div className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02]">
+                  {items.map((item) => {
+                    const isOpen = opensAll || openId === item.id;
+                    const panelId = `faq-answer-${item.id}`;
+                    return (
+                      <div key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => toggleItem(item.id)}
+                          aria-expanded={isOpen}
+                          aria-controls={panelId}
+                          className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.03]"
+                        >
+                          <span className="text-[15px] text-white">{item.question}</span>
+                          <ChevronDown
+                            size={17}
+                            aria-hidden="true"
+                            className={`shrink-0 text-neutral-500 transition-transform ${isOpen ? 'rotate-180 text-brand-gold' : ''}`}
+                          />
+                        </button>
+                        {isOpen && (
+                          <div
+                            id={panelId}
+                            className="px-4 pb-4 text-sm leading-relaxed text-neutral-400"
+                          >
+                            {item.answer}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))
+          )}
+
+          {topics.length > 0 && (
+            <section className="relative overflow-hidden rounded-2xl border border-brand-gold/20 bg-gradient-to-br from-brand-gold/[0.12] via-white/[0.02] to-transparent p-6">
+              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                <div className="flex items-start gap-3.5">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-gold/15 text-brand-gold">
+                    <LifeBuoy size={20} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h2 className="font-display text-xl text-white">
+                      ¿No encontraste tu respuesta?
+                    </h2>
+                    <p className="text-sm text-neutral-400">
+                      Contacta a soporte y revisamos tu caso.
+                    </p>
                   </div>
-                );
-              })
-            )}
-          </section>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsSupportOpen(true)}
+                  className="rounded-full bg-brand-gold px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-amber-400"
+                >
+                  Contactar soporte
+                </button>
+              </div>
+            </section>
+          )}
 
-          <section className="bg-[#141414] border border-neutral-800 rounded-2xl p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-semibold">¿No encontraste tu respuesta?</h2>
-              <p className="text-xs text-neutral-500">Contacta a soporte y revisamos tu caso.</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsSupportOpen(true)}
-              className="px-5 py-2 rounded-full bg-amber-500 text-black font-semibold hover:bg-amber-400 transition-colors"
-            >
-              Contactar soporte
-            </button>
-          </section>
+          <SettingsGroup title="Legal">
+            <SettingsRow
+              icon={FileText}
+              label="Política de privacidad"
+              detail="Cómo usamos y protegemos tus datos"
+              onClick={() => navigate('/legal/privacy')}
+            />
+            <SettingsRow
+              icon={Scale}
+              label="Términos de servicio"
+              detail="Las condiciones para usar Vinctus"
+              onClick={() => navigate('/legal/terms')}
+            />
+            <SettingsRow
+              icon={Users}
+              label="Normas de la comunidad"
+              detail="Qué está permitido y cómo se modera"
+              onClick={() => navigate('/legal/community-guidelines')}
+            />
+          </SettingsGroup>
 
-          <section className="bg-[#141414] border border-neutral-800 rounded-2xl p-6 space-y-3">
-            <h2 className="text-lg font-semibold">Legal y seguridad</h2>
-            <p className="text-xs text-neutral-500">
-              Para privacidad, términos, normas de comunidad y seguridad usa estos enlaces
-              oficiales.
-            </p>
-            <div className="flex flex-wrap gap-3 text-xs">
-              <button
-                type="button"
-                onClick={() => navigate('/legal/privacy')}
-                className="px-3 py-2 rounded-full border border-neutral-700 hover:border-neutral-500 transition-colors"
-              >
-                Política de privacidad
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate('/legal/terms')}
-                className="px-3 py-2 rounded-full border border-neutral-700 hover:border-neutral-500 transition-colors"
-              >
-                Términos de servicio
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate('/legal/community-guidelines')}
-                className="px-3 py-2 rounded-full border border-neutral-700 hover:border-neutral-500 transition-colors"
-              >
-                Normas de la comunidad
-              </button>
-              <a
-                href={`mailto:${LEGAL_LINKS.supportEmail}`}
-                className="px-3 py-2 rounded-full border border-neutral-700 hover:border-neutral-500 transition-colors"
-              >
-                Contacto: {LEGAL_LINKS.supportEmail}
-              </a>
-              <a
-                href={LEGAL_LINKS.supportPublicUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="px-3 py-2 rounded-full border border-neutral-700 hover:border-neutral-500 transition-colors"
-              >
-                Centro de soporte
-              </a>
-              <a
-                href={`mailto:${LEGAL_LINKS.securityEmail}`}
-                className="px-3 py-2 rounded-full border border-red-500/40 text-red-200 hover:border-red-400 transition-colors"
-              >
-                Seguridad: {LEGAL_LINKS.securityEmail}
-              </a>
-            </div>
-            <div className="text-xs text-neutral-500">{LEGAL_COPY.moderationSla}</div>
-          </section>
+          <SettingsGroup title="Contacto" footer={LEGAL_COPY.moderationSla}>
+            <SettingsLinkRow
+              icon={Mail}
+              label="Escribir a soporte"
+              detail={LEGAL_LINKS.supportEmail}
+              href={`mailto:${LEGAL_LINKS.supportEmail}`}
+            />
+            <SettingsLinkRow
+              icon={LifeBuoy}
+              label="Centro de soporte"
+              detail="Versión pública de la ayuda"
+              href={LEGAL_LINKS.supportPublicUrl}
+              external
+            />
+            <SettingsLinkRow
+              icon={ShieldAlert}
+              label="Reportar un problema de seguridad"
+              detail={LEGAL_LINKS.securityEmail}
+              href={`mailto:${LEGAL_LINKS.securityEmail}`}
+              tone="danger"
+            />
+          </SettingsGroup>
         </div>
       </div>
 
