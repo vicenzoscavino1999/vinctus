@@ -17,6 +17,8 @@ import {
   unblockUser,
   reportUserProfile,
   getOrCreateDirectConversation,
+  isDirectMessagesClosedError,
+  canOpenDirectConversation,
   isUserBlocked,
   type FollowStatus,
   type UserProfileRead,
@@ -45,6 +47,8 @@ export function useUserProfile(userId: string | undefined) {
   const [hasIncomingRequest, setHasIncomingRequest] = useState(false);
   const [isMutual, setIsMutual] = useState(false);
   const [blockedByMe, setBlockedByMe] = useState(false);
+  /** They turned off "Permitir mensajes directos", don't follow you, and you have no chat. */
+  const [messagesClosed, setMessagesClosed] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState<UserReportReason>('spam');
@@ -106,6 +110,7 @@ export function useUserProfile(userId: string | undefined) {
 
         setProfile(userProfile);
         setBlockedByMe(blocked);
+        setMessagesClosed(false);
 
         if (currentUser && userProfile && currentUser.uid !== userId && !blocked) {
           const status = await getFollowStatus(
@@ -124,6 +129,14 @@ export function useUserProfile(userId: string | undefined) {
           setFollowStatus(outgoingStatus);
           setHasIncomingRequest(Boolean(status.hasIncomingRequest));
           setIsMutual(!!status.isMutual);
+
+          if (userProfile.allowDirectMessages === false && !status.isMutual) {
+            const canOpen = await canOpenDirectConversation(currentUser.uid, userId, false).catch(
+              () => true,
+            );
+            if (!isMounted || activeUserIdRef.current !== userId) return;
+            setMessagesClosed(!canOpen);
+          }
         } else {
           setFollowStatus('none');
           setHasIncomingRequest(false);
@@ -376,7 +389,12 @@ export function useUserProfile(userId: string | undefined) {
       }
       const conversationId = await getOrCreateDirectConversation(currentUser.uid, userId);
       navigate(`/messages?conversation=${conversationId}`);
-    } catch {
+    } catch (error) {
+      if (isDirectMessagesClosedError(error)) {
+        setMessagesClosed(true);
+        showToast('No recibe mensajes nuevos', 'info');
+        return;
+      }
       showToast('Error al crear conversación', 'error');
     } finally {
       setActionLoading(false);
@@ -402,6 +420,7 @@ export function useUserProfile(userId: string | undefined) {
     /** Posts, contributions and the follow lists. */
     canViewContent,
     canMessage: !isPrivate || isMutual || followStatus === 'following',
+    messagesClosed,
     follow,
     unfollow,
     cancelRequest,

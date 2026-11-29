@@ -951,6 +951,68 @@ describe('Firestore Rules - critical access controls', () => {
     );
   });
 
+  it('lets only people the target follows start a chat when the target turned off direct messages', async () => {
+    const env = await getRulesTestEnv();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc('users_public/user_b').set({ displayName: 'Bob', allowDirectMessages: false });
+      await db.doc('users_public/user_c').set({ displayName: 'Carla', allowDirectMessages: true });
+    });
+    // user_a follows user_b and user_c, but user_b doesn't follow user_a back.
+    await seedFollower('user_b', 'user_a');
+    await seedFollower('user_c', 'user_a');
+    // user_b follows user_d, so user_d can still write to user_b.
+    await seedFollower('user_d', 'user_b');
+
+    const newChat = (members: string[]) => ({
+      type: 'direct',
+      memberIds: members,
+      lastMessage: null,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    const userAdb = env.authenticatedContext('user_a').firestore();
+    const userDdb = env.authenticatedContext('user_d').firestore();
+    const userBdb = env.authenticatedContext('user_b').firestore();
+
+    await assertFails(
+      userAdb.doc('conversations/dm_user_a_user_b').set(newChat(['user_a', 'user_b'])),
+    );
+    await assertSucceeds(
+      userAdb.doc('conversations/dm_user_a_user_c').set(newChat(['user_a', 'user_c'])),
+    );
+    await assertSucceeds(
+      userDdb.doc('conversations/dm_user_b_user_d').set(newChat(['user_b', 'user_d'])),
+    );
+    // The person who turned it off can still start a chat with someone who follows them.
+    await assertSucceeds(
+      userBdb.doc('conversations/dm_user_a_user_b').set(newChat(['user_a', 'user_b'])),
+    );
+  });
+
+  it('keeps existing chats working after the target turns off direct messages', async () => {
+    await seedFollower('user_c', 'user_b');
+    await seedDirectConversation('dm_user_b_user_c');
+    const env = await getRulesTestEnv();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc('users_public/user_c').set({ displayName: 'Carla', allowDirectMessages: false });
+    });
+    const userBdb = env.authenticatedContext('user_b').firestore();
+    await assertSucceeds(
+      userBdb.doc('conversations/dm_user_b_user_c/messages/msg_after_off').set({
+        senderId: 'user_b',
+        senderName: 'Bob',
+        senderPhotoURL: null,
+        text: 'Hola de nuevo',
+        createdAt: serverTimestamp(),
+        clientCreatedAt: 1760000000100,
+        clientId: 'msg_after_off',
+        messageType: 'text',
+      }),
+    );
+  });
+
   it('protects user counters and validates profile text limits on users and users_public', async () => {
     const env = await getRulesTestEnv();
     await env.withSecurityRulesDisabled(async (ctx) => {

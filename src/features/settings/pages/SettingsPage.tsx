@@ -222,13 +222,13 @@ const SettingsPage = () => {
             <SettingsRow
               icon={Bell}
               label="Notificaciones"
-              detail="Alertas y correos"
+              detail="Qué avisos ves en la campana"
               onClick={() => navigate('/settings/notifications')}
             />
             <SettingsRow
               icon={Shield}
               label="Privacidad y seguridad"
-              detail="Cuenta privada, bloqueados, contraseña y sesiones"
+              detail="Cuenta privada, mensajes, bloqueados y contraseña"
               onClick={() => navigate('/settings/privacy')}
             />
           </SettingsGroup>

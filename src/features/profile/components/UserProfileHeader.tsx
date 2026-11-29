@@ -7,6 +7,7 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
+  MessageCircleOff,
   MoreHorizontal,
   UserCheck,
   UserPlus,
@@ -169,6 +170,16 @@ export function MessageButton({ busy, onClick }: { busy: boolean; onClick: () =>
       <MessageCircle size={16} />
       Mensaje
     </button>
+  );
+}
+
+/** In place of Mensaje when they only accept new messages from people they follow. */
+export function MessagesClosedNotice() {
+  return (
+    <span className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-white/[0.06] px-4 py-2.5 text-sm text-neutral-500 sm:flex-none">
+      <MessageCircleOff size={16} className="shrink-0" />
+      No recibe mensajes nuevos
+    </span>
   );
 }
 

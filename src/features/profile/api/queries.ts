@@ -10,6 +10,7 @@ import {
   getUserContributions as getUserContributionsRaw,
   getUserProfile as getUserProfileRaw,
   isUserBlocked as isUserBlockedRaw,
+  canOpenDirectConversation as canOpenDirectConversationRaw,
   searchUsersByDisplayName as searchUsersByDisplayNameRaw,
   subscribeToUserProfile as subscribeToUserProfileRaw,
 } from '@/shared/lib/firestore';
@@ -224,6 +225,19 @@ export const isUserBlocked = async (currentUid: string, otherUid: string): Promi
   const safeCurrentUid = validate(uidSchema, currentUid, { field: 'currentUid' });
   const safeOtherUid = validate(uidSchema, otherUid, { field: 'otherUid' });
   return runRead('profile.isUserBlocked', () => isUserBlockedRaw(safeCurrentUid, safeOtherUid));
+};
+
+/** False when the other person doesn't accept new messages from you and you have no chat yet. */
+export const canOpenDirectConversation = async (
+  currentUid: string,
+  otherUid: string,
+  allowsNewMessages?: boolean,
+): Promise<boolean> => {
+  const safeCurrentUid = validate(uidSchema, currentUid, { field: 'currentUid' });
+  const safeOtherUid = validate(uidSchema, otherUid, { field: 'otherUid' });
+  return runRead('profile.canOpenDirectConversation', () =>
+    canOpenDirectConversationRaw(safeCurrentUid, safeOtherUid, allowsNewMessages),
+  );
 };
 
 export const getBlockedUsers = async (uid: string): Promise<string[]> => {

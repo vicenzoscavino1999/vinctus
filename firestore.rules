@@ -1848,6 +1848,17 @@ service cloud.firestore {
         );
     }
 
+    // "Permitir mensajes directos" off (mirrored to users_public): only people the
+    // target follows (or friends) can start a new chat. Existing chats are not affected.
+    function acceptsNewDirectMessagesFrom(targetUid, initiatorUid) {
+      let publicDoc = get(/databases/$(database)/documents/users_public/$(targetUid));
+      return publicDoc == null
+        || publicDoc.data == null
+        || publicDoc.data.get('allowDirectMessages', true) != false
+        || isFollower(targetUid, initiatorUid)
+        || isFriendByIndex(targetUid, initiatorUid);
+    }
+
     function isValidDirectConversationCreate(conversationId) {
       let data = request.resource.data;
       let memberIds = data.memberIds;
@@ -1869,7 +1880,11 @@ service cloud.firestore {
         && data.lastMessage == null
         && data.createdAt == request.time
         && data.updatedAt == request.time
-        && canStartDirectConversation(firstUid, secondUid);
+        && canStartDirectConversation(firstUid, secondUid)
+        && acceptsNewDirectMessagesFrom(
+          firstUid == request.auth.uid ? secondUid : firstUid,
+          request.auth.uid
+        );
     }
 
     function isValidGroupConversationCreate(conversationId) {

@@ -24,7 +24,7 @@ export const privacySettingsSchema = z.object({
   allowDirectMessages: z.boolean(),
   showOnlineStatus: z.boolean(),
   showLastActive: z.boolean(),
-  allowFriendRequests: z.boolean(),
+  showInSearch: z.boolean(),
   blockedUsers: z.array(idSchema).max(1000),
 });
 

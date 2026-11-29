@@ -32,6 +32,8 @@ interface UserProfileReadModel {
   karmaGlobal?: number;
   karmaByInterest?: Record<string, number>;
   accountVisibility: AccountVisibility;
+  /** "Permitir mensajes directos". Missing means allowed. */
+  allowDirectMessages?: boolean;
   followersCount: number;
   followingCount: number;
   postsCount: number;
@@ -61,7 +63,8 @@ interface PrivacySettingsInput {
   allowDirectMessages: boolean;
   showOnlineStatus: boolean;
   showLastActive: boolean;
-  allowFriendRequests: boolean;
+  /** Appear in people search and suggestions. Mirrored to users_public. */
+  showInSearch: boolean;
   blockedUsers: string[];
 }
 
@@ -83,7 +86,7 @@ const DEFAULT_PRIVACY_SETTINGS: PrivacySettingsInput = {
   allowDirectMessages: true,
   showOnlineStatus: true,
   showLastActive: true,
-  allowFriendRequests: true,
+  showInSearch: true,
   blockedUsers: [],
 };
 
@@ -270,6 +273,9 @@ export async function getUserProfile(uid: string): Promise<UserProfileReadModel 
     karmaGlobal,
     karmaByInterest,
     accountVisibility,
+    allowDirectMessages:
+      (privateData?.settings?.privacy?.allowDirectMessages ?? publicData?.allowDirectMessages) !==
+      false,
     followersCount,
     followingCount,
     postsCount,
@@ -426,10 +432,10 @@ const normalizePrivacySettings = (value: unknown): PrivacySettingsInput => {
       typeof data.showLastActive === 'boolean'
         ? data.showLastActive
         : DEFAULT_PRIVACY_SETTINGS.showLastActive,
-    allowFriendRequests:
-      typeof data.allowFriendRequests === 'boolean'
-        ? data.allowFriendRequests
-        : DEFAULT_PRIVACY_SETTINGS.allowFriendRequests,
+    showInSearch:
+      typeof data.showInSearch === 'boolean'
+        ? data.showInSearch
+        : DEFAULT_PRIVACY_SETTINGS.showInSearch,
     blockedUsers: Array.isArray(data.blockedUsers)
       ? data.blockedUsers.filter((uid) => typeof uid === 'string')
       : [],
@@ -468,10 +474,14 @@ export async function updatePrivacySettings(
   batch.update(doc(db, COLLECTIONS.users, uid), {
     'settings.privacy': settings,
   });
+  // Other people read these from the public profile: the chat rule checks
+  // allowDirectMessages and people search skips showInSearch === false.
   batch.set(
     doc(db, COLLECTIONS.usersPublic, uid),
     {
       accountVisibility: settings.accountVisibility,
+      allowDirectMessages: settings.allowDirectMessages,
+      showInSearch: settings.showInSearch,
       updatedAt: serverTimestamp(),
     },
     { merge: true },

@@ -143,7 +143,7 @@ const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
       allowDirectMessages: true,
       showOnlineStatus: true,
       showLastActive: true,
-      allowFriendRequests: true,
+      showInSearch: true,
       blockedUsers: [],
     };
     const defaultNotifications = {
@@ -155,6 +155,9 @@ const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
     };
 
     let accountVisibility: 'public' | 'private' = 'public';
+    // Mirrored to users_public at every sign-in so other people see the current choice.
+    let allowDirectMessages = true;
+    let showInSearch = true;
     let resolvedDisplayName: string | null = displayName;
     let resolvedDisplayNameLowercase: string | null = displayNameLowercase;
     let resolvedPhotoURL: string | null = photoURL;
@@ -189,7 +192,11 @@ const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
         email?: string | null;
         phoneNumber?: string | null;
         settings?: {
-          privacy?: { accountVisibility?: string };
+          privacy?: {
+            accountVisibility?: string;
+            allowDirectMessages?: unknown;
+            showInSearch?: unknown;
+          };
           notifications?: Record<string, unknown>;
         };
       };
@@ -234,6 +241,10 @@ const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
 
       accountVisibility =
         data.settings?.privacy?.accountVisibility === 'private' ? 'private' : 'public';
+      if (!updates['settings.privacy']) {
+        allowDirectMessages = data.settings?.privacy?.allowDirectMessages !== false;
+        showInSearch = data.settings?.privacy?.showInSearch !== false;
+      }
 
       if (Object.keys(updates).length > 0) {
         updates.updatedAt = serverTimestamp();
@@ -258,6 +269,8 @@ const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
       displayNameLowercase: resolvedDisplayNameLowercase,
       photoURL: resolvedPhotoURL,
       accountVisibility,
+      allowDirectMessages,
+      showInSearch,
       updatedAt: serverTimestamp(),
     };
 

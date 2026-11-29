@@ -67,6 +67,8 @@ export interface UserProfileRead {
   karmaGlobal?: number;
   karmaByInterest?: Record<string, number>;
   accountVisibility: AccountVisibility;
+  /** "Permitir mensajes directos". Missing means allowed. */
+  allowDirectMessages?: boolean;
   followersCount: number;
   followingCount: number;
   postsCount: number;
@@ -96,7 +98,8 @@ export interface PrivacySettings {
   allowDirectMessages: boolean;
   showOnlineStatus: boolean;
   showLastActive: boolean;
-  allowFriendRequests: boolean;
+  /** "Aparecer en Buscar y en sugerencias". Mirrored to users_public. */
+  showInSearch: boolean;
   blockedUsers: string[];
 }
 
@@ -163,7 +166,7 @@ export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
   allowDirectMessages: true,
   showOnlineStatus: true,
   showLastActive: true,
-  allowFriendRequests: true,
+  showInSearch: true,
   blockedUsers: [],
 };
 

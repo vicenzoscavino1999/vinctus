@@ -25,7 +25,7 @@ const validPrivacySettings = {
   allowDirectMessages: true,
   showOnlineStatus: false,
   showLastActive: false,
-  allowFriendRequests: true,
+  showInSearch: true,
   blockedUsers: ['user_2'],
 };
 

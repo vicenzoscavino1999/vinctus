@@ -309,9 +309,69 @@ const upsertDirectConversationIndex = async (
   }
 };
 
+const DIRECT_MESSAGES_CLOSED = 'DirectMessagesClosedError';
+
+/** The other person turned off "Permitir mensajes directos" and doesn't follow you. */
+export class DirectMessagesClosedError extends Error {
+  constructor() {
+    super('No recibe mensajes nuevos');
+    this.name = DIRECT_MESSAGES_CLOSED;
+  }
+}
+
+/** True for a DirectMessagesClosedError, also when wrapped in an AppError (`cause`). */
+export const isDirectMessagesClosedError = (error: unknown): boolean => {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current; depth += 1) {
+    if ((current as { name?: unknown }).name === DIRECT_MESSAGES_CLOSED) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+};
+
+export const directConversationId = (uidA: string, uidB: string): string =>
+  `dm_${[uidA, uidB].sort().join('_')}`;
+
+const readsAsExisting = async (path: Parameters<typeof doc>[1], ...rest: string[]) => {
+  try {
+    return (await getDoc(doc(db, path, ...rest))).exists();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Whether `meUid` can open a chat with `otherUid`. A chat that already exists always opens;
+ * a new one needs the other person to accept new messages, or to follow `meUid` (the same
+ * check the conversation rule makes). Pass `allowsNewMessages` when the profile is loaded.
+ */
+export const canOpenDirectConversation = async (
+  meUid: string,
+  otherUid: string,
+  allowsNewMessages?: boolean,
+): Promise<boolean> => {
+  let accepts = allowsNewMessages;
+  if (accepts === undefined) {
+    try {
+      const snap = await getDoc(doc(db, COLLECTIONS.usersPublic, otherUid));
+      accepts = snap.data()?.allowDirectMessages !== false;
+    } catch {
+      accepts = true;
+    }
+  }
+  if (accepts) return true;
+  const [chatExists, followsMe] = await Promise.all([
+    readsAsExisting(COLLECTIONS.conversations, directConversationId(meUid, otherUid)),
+    readsAsExisting(COLLECTIONS.users, meUid, SUBCOLLECTIONS.followers, otherUid),
+  ]);
+  return chatExists || followsMe;
+};
+
 /**
  * Get or create a direct conversation between two users
  * IDs are deterministic: dm_${sortedUids}
+ * `uid1` is the person opening it. Throws DirectMessagesClosedError when `uid2` doesn't
+ * accept new messages from them.
  */
 export const getOrCreateDirectConversation = async (
   uid1: string,
@@ -366,6 +426,9 @@ export const getOrCreateDirectConversation = async (
       const code = (error as { code?: string })?.code;
       if (code !== 'permission-denied') {
         throw error;
+      }
+      if (!(await canOpenDirectConversation(uid1, uid2))) {
+        throw new DirectMessagesClosedError();
       }
     }
   }
