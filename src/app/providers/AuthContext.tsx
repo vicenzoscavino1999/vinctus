@@ -28,6 +28,7 @@ import { deleteField, doc, getDoc, setDoc, serverTimestamp, updateDoc } from 'fi
 import { appleProvider, auth, googleProvider, db } from '@/shared/lib/firebase';
 import { trackAppCall, trackFirestoreRead, trackFirestoreWrite } from '@/shared/lib/devMetrics';
 import { COLLECTIONS } from '@/shared/lib/firestore/firestoreContract';
+import { disablePushOnThisDevice } from '@/features/push/api';
 
 // Types
 interface AuthUser {
@@ -61,6 +62,8 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 const REDIRECT_PENDING_KEY = 'vinctus_auth_redirect_pending';
 const APPLE_SIGN_IN_ENABLED = import.meta.env.VITE_ENABLE_APPLE_SIGN_IN === 'true';
+/** Signing out waits at most this long for this browser to stop its push alerts. */
+const PUSH_SIGN_OUT_WAIT_MS = 3000;
 
 type RedirectProvider = 'google' | 'apple';
 
@@ -631,6 +634,11 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     setError(null);
     try {
       trackAppCall('auth.signOut');
+      // While still signed in: this browser stops getting the account's push alerts.
+      await Promise.race([
+        disablePushOnThisDevice().catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, PUSH_SIGN_OUT_WAIT_MS)),
+      ]);
       await firebaseSignOut(auth);
       resetPhoneAuth();
     } catch (err) {

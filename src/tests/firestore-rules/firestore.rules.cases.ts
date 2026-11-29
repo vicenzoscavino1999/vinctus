@@ -1042,6 +1042,46 @@ describe('Firestore Rules - critical access controls', () => {
     await assertFails(userAdb.doc('presence/user_a').set(presence({ online: true })));
   });
 
+  it('lets a device save its push token for whoever is signed in on it', async () => {
+    const env = await getRulesTestEnv();
+    const userAdb = env.authenticatedContext('user_a').firestore();
+    const userBdb = env.authenticatedContext('user_b').firestore();
+    const token = 'fcm:token_one';
+    const device = (uid: string, overrides: Record<string, unknown> = {}) => ({
+      uid,
+      token,
+      platform: 'web',
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    });
+
+    await assertSucceeds(userAdb.doc(`push_tokens/${token}`).set(device('user_a')));
+    await assertSucceeds(userAdb.doc(`push_tokens/${token}`).get());
+    await assertFails(userBdb.doc(`push_tokens/${token}`).get());
+    await assertFails(userAdb.collection('push_tokens').where('uid', '==', 'user_a').get());
+    // Someone else can't delete it, nor save it in another person's name.
+    await assertFails(userBdb.doc(`push_tokens/${token}`).delete());
+    await assertFails(userBdb.doc(`push_tokens/${token}`).set(device('user_a')));
+    // The token must be the document id, with a known platform, the server time and no extras.
+    await assertFails(userAdb.doc('push_tokens/other').set(device('user_a')));
+    await assertFails(
+      userAdb.doc(`push_tokens/${token}`).set(device('user_a', { platform: 'android' })),
+    );
+    await assertFails(
+      userAdb
+        .doc(`push_tokens/${token}`)
+        .set(device('user_a', { updatedAt: new Date('2030-01-01') })),
+    );
+    await assertFails(userAdb.doc(`push_tokens/${token}`).set(device('user_a', { extra: 1 })));
+    // After a change of account on the same device, the new person claims it.
+    await assertSucceeds(userBdb.doc(`push_tokens/${token}`).set(device('user_b')));
+    await assertFails(userAdb.doc(`push_tokens/${token}`).delete());
+    await assertSucceeds(userBdb.doc(`push_tokens/${token}`).delete());
+    await assertFails(
+      env.unauthenticatedContext().firestore().doc(`push_tokens/${token}`).set(device('user_a')),
+    );
+  });
+
   it('hides presence from blocked people and, for private accounts, from strangers', async () => {
     const env = await getRulesTestEnv();
     await env.withSecurityRulesDisabled(async (ctx) => {
