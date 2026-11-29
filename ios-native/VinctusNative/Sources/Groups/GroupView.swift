@@ -169,6 +169,7 @@ struct GroupView: View {
           systemImage: "text.bubble.fill"
         )
       }
+      .fixedSize(horizontal: false, vertical: true)
 
       actions(detail)
 
@@ -216,7 +217,7 @@ struct GroupView: View {
         .lineLimit(2)
         .fixedSize(horizontal: false, vertical: true)
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .padding(12)
     .background(VinctusTokens.Color.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     .accessibilityElement(children: .combine)
@@ -568,7 +569,7 @@ private struct GroupPostRow: View {
     HStack(alignment: .center, spacing: 12) {
       ZStack {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
-          .fill(VinctusTokens.Color.surface)
+          .fill(VinctusTokens.Color.surface2)
         if let image = item.previewImageURL {
           PostImageView(source: image)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))

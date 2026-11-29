@@ -237,7 +237,6 @@ extension View {
       .frame(maxWidth: .infinity)
       .background {
         VinctusTokens.Color.background
-          .opacity(0.97)
           .ignoresSafeArea()
           .overlay(alignment: .top) {
             Rectangle()
