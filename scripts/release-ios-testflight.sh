@@ -150,6 +150,8 @@ if 'ProvisionedDevices' in profile or profile.get('ProvisionsAllDevices') or ent
     raise SystemExit('An App Store distribution profile is required; development/ad hoc profiles cannot be used.')
 if entitlements.get('com.apple.developer.applesignin') != ['Default'] or entitlements.get('com.apple.developer.declared-age-range') is not True:
     raise SystemExit('The profile must include Sign in with Apple and Declared Age Range.')
+if entitlements.get('aps-environment') != 'production':
+    raise SystemExit('The profile must include Push Notifications (aps-environment production).')
 expiration = profile.get('ExpirationDate')
 if not expiration or expiration.replace(tzinfo=datetime.timezone.utc) <= datetime.datetime.now(datetime.timezone.utc):
     raise SystemExit('Provisioning profile expired.')

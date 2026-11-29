@@ -292,6 +292,8 @@ final class AuthViewModel: ObservableObject {
     defer { isSigningOut = false }
     profileBootstrapTask?.cancel()
     profileBootstrapTask = nil
+    // This iPhone stops getting the account's push alerts.
+    PushRegistrar.shared.releaseForSignOut()
     do {
       try repo.signOut()
       sessionUserID = nil

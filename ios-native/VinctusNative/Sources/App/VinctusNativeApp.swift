@@ -3,6 +3,9 @@ import GoogleSignIn
 
 @main
 struct VinctusNativeApp: App {
+  /// Push alerts (Apple's push address, alerts while open, tapped alerts).
+  @UIApplicationDelegateAdaptor(VinctusAppDelegate.self) private var appDelegate
+
   init() {
     FirebaseBootstrap.configureIfPossible()
   }

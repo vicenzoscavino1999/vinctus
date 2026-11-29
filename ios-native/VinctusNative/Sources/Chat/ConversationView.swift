@@ -15,6 +15,7 @@ struct ConversationView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.setBottomNavigationHidden) private var setBottomNavigationHidden
+  @Environment(\.isActiveTab) private var isActiveTab
   @StateObject private var vm: ConversationViewModel
   @State private var reportTarget: ReportTarget?
   @State private var actionError: String?
@@ -351,6 +352,7 @@ struct ConversationView: View {
       clearedAt = ChatClearedStore.clearedAt(vm.conversationID)
       vm.start()
       updateReadingContext()
+      markReading(true)
       if !didOpenDemoDetails, AppRepos.demoArgument("-VinctusOpenChatDetails") != nil {
         didOpenDemoDetails = true
         showsDetails = true
@@ -360,8 +362,12 @@ struct ConversationView: View {
       voice.cancel()
       // The details open over the chat: its messages stay live and the bar stays hidden.
       guard !showsDetails else { return }
+      markReading(false)
       setBottomNavigationHidden(false)
       vm.stop()
+    }
+    .onChange(of: isActiveTab) { _, isActive in
+      markReading(isActive)
     }
     .onChange(of: scenePhase) { _, phase in
       if phase != .active { voice.finish() }
@@ -377,6 +383,15 @@ struct ConversationView: View {
       guard let file = voice.takeRecording() else { return }
       do { try vm.addAttachment(file) }
       catch { vm.mediaErrorMessage = error.localizedDescription }
+    }
+  }
+
+  /// While you read this chat (its tab in front), its push alerts don't show.
+  private func markReading(_ reading: Bool) {
+    if reading {
+      PushRouter.shared.visibleConversationID = vm.conversationID
+    } else if PushRouter.shared.visibleConversationID == vm.conversationID {
+      PushRouter.shared.visibleConversationID = nil
     }
   }
 

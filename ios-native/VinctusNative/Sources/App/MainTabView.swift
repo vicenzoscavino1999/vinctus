@@ -14,6 +14,8 @@ struct MainTabView: View {
   @StateObject private var blockedUsers = BlockedUsersStore(repo: AppRepos.moderation())
   /// "En línea" / "Activo hace…" for others, following Ajustes > Privacidad.
   @StateObject private var presence = PresenceHeartbeat()
+  /// A tapped push alert: its chat opens in Mensajes, a post or a profile from the top bar.
+  @ObservedObject private var pushRouter = PushRouter.shared
 
   /// Screenshot builds open a tab with `-VinctusTab <name>`.
   @State private var selectedTab = AppRepos.demoArgument("-VinctusTab") ?? "discover"
@@ -86,11 +88,26 @@ struct MainTabView: View {
       _, moment in
       if let userID = moment.userID, !moment.isAway {
         presence.resume(for: userID)
+        Task { await PushRegistrar.shared.refresh(uid: userID) }
       } else {
         presence.pause(signedOut: moment.userID == nil)
       }
     }
+    .onChange(of: pushRouter.pending, initial: true) { _, destination in
+      switch destination {
+      case .conversation?:
+        selectedTab = "messages"
+      case .post?, .profile?:
+        // Descubrir and Conexiones have the top bar that opens them.
+        if !Self.tabsWithTopBar.contains(selectedTab) { selectedTab = "discover" }
+      case nil:
+        break
+      }
+    }
   }
+
+  /// Tabs whose first screen has the Vinctus top bar (see TopBarNavigation.swift).
+  static let tabsWithTopBar: Set<String> = ["discover", "connections"]
 
   private struct PresenceMoment: Equatable {
     let userID: String?

@@ -60,6 +60,7 @@ En Xcode, abre el target **VinctusNative** y la pestaña **Signing & Capabilitie
 - **Bundle Identifier**: `app.vinctus.social`.
 - **Sign in with Apple** ya viene activado en `Resources/VinctusNative.entitlements`.
 - **Declared Age Range** (verificación de edad para leyes de EE. UU.) también viene en ese archivo. Si Xcode dice que el perfil no incluye esa capacidad, actívala en developer.apple.com > Identifiers > `app.vinctus.social`.
+- **Push Notifications** (avisos de Ajustes > Notificaciones) también viene en ese archivo: `development` al correr desde Xcode y `production` en TestFlight y el App Store. El perfil de la App Store debe incluirla, y Firebase necesita la clave de avisos de Apple (archivo .p8 de developer.apple.com > Keys) en Configuración del proyecto > Cloud Messaging > Configuración de la app para Apple.
 
 ## 4. Probar la app
 
