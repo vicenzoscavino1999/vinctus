@@ -76,16 +76,25 @@ struct GroupActionButton: View {
   }
 }
 
-/// Rounded-square group icon with the photo or the name's initial (web's detail header).
+/// Rounded-square group icon with the photo or, without one, the name's initial in gold serif
+/// over a soft gradient (web's detail header).
 struct GroupSquareIcon: View {
   let name: String
   let iconURL: String?
   let size: CGFloat
 
+  private var radius: CGFloat { max(8, size * 0.24) }
+
   var body: some View {
     ZStack {
-      RoundedRectangle(cornerRadius: 16, style: .continuous)
-        .fill(VinctusTokens.Color.surface3)
+      RoundedRectangle(cornerRadius: radius, style: .continuous)
+        .fill(
+          LinearGradient(
+            colors: [VinctusTokens.Color.surface3, VinctusTokens.Color.surface2],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+          )
+        )
       if let iconURL, let url = URL(string: iconURL) {
         AsyncImage(url: url) { phase in
           if case .success(let image) = phase {
@@ -99,16 +108,23 @@ struct GroupSquareIcon: View {
       }
     }
     .frame(width: size, height: size)
-    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     .overlay(
-      RoundedRectangle(cornerRadius: 16, style: .continuous)
+      RoundedRectangle(cornerRadius: radius, style: .continuous)
         .stroke(SwiftUI.Color(white: 0.25), lineWidth: 1)
     )
   }
 
   private var initial: some View {
-    Text(String(name.prefix(1)).uppercased())
-      .font(.title2)
-      .foregroundStyle(VinctusTokens.Color.textPrimary.opacity(0.85))
+    Text(String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1)).uppercased())
+      .font(.custom("PlayfairDisplay-SemiBold", fixedSize: size * 0.46))
+      .foregroundStyle(
+        LinearGradient(
+          colors: [VinctusTokens.Color.accentBright, VinctusTokens.Color.accent],
+          startPoint: .top,
+          endPoint: .bottom
+        )
+      )
+      .accessibilityHidden(true)
   }
 }

@@ -293,7 +293,22 @@ final class ConnectionsFormatTests: XCTestCase {
     XCTAssertEqual(ConnectionsFormat.relativeAge(now, now: now), "Ahora")
     XCTAssertEqual(ConnectionsFormat.relativeAge(now.addingTimeInterval(-5 * 60), now: now), "Hace 5 min")
     XCTAssertEqual(ConnectionsFormat.relativeAge(now.addingTimeInterval(-3 * 3600), now: now), "Hace 3 h")
-    XCTAssertEqual(ConnectionsFormat.relativeAge(now.addingTimeInterval(-313 * 86_400), now: now), "Hace 313 d")
+    XCTAssertEqual(ConnectionsFormat.relativeAge(now.addingTimeInterval(-6 * 86_400), now: now), "Hace 6 d")
+  }
+
+  func testOlderDatesShowTheDay() {
+    let calendar = Calendar(identifier: .gregorian)
+    let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 12))!
+    let february = calendar.date(from: DateComponents(year: 2026, month: 2, day: 14, hour: 12))!
+    let lastYear = calendar.date(from: DateComponents(year: 2025, month: 12, day: 3, hour: 12))!
+    XCTAssertEqual(ConnectionsFormat.relativeAge(february, now: now), "14 feb")
+    XCTAssertEqual(ConnectionsFormat.relativeAge(lastYear, now: now), "3 dic 2025")
+  }
+
+  func testFullDateCapitalizesOnlyTheFirstWord() {
+    let calendar = Calendar(identifier: .gregorian)
+    let date = calendar.date(from: DateComponents(year: 2026, month: 11, day: 28, hour: 19, minute: 30))!
+    XCTAssertEqual(ConnectionsFormat.fullDate(date), "Sábado 28 de noviembre, 19:30")
   }
 
   func testPlaceJoinsCityAndVenue() {
@@ -336,5 +351,100 @@ final class ConnectionsFormatTests: XCTestCase {
     )
     XCTAssertEqual(ConnectionsFormat.weekdayTime(date), "Sáb · 20:00")
     XCTAssertEqual(ConnectionsFormat.weekdayTime(nil), "Fecha por confirmar")
+  }
+}
+
+final class ConnectionsProblemTests: XCTestCase {
+  func testEncounterProblemSaysWhatIsMissingAndAgreesWithValidation() {
+    let now = Date()
+    var draft = EncounterDraft()
+    draft.startAt = now.addingTimeInterval(3600)
+    XCTAssertEqual(draft.problem(now: now), "Ponle un título al encuentro.")
+    XCTAssertNil(draft.validated(now: now))
+
+    draft.title = "Picnic de lectura"
+    XCTAssertNil(draft.problem(now: now))
+    XCTAssertNotNil(draft.validated(now: now))
+
+    draft.capacityText = "0"
+    XCTAssertEqual(draft.problem(now: now), "El aforo va de 1 a 100.000 personas.")
+    XCTAssertNil(draft.validated(now: now))
+
+    draft.capacityText = "30"
+    draft.startAt = now.addingTimeInterval(-60)
+    XCTAssertEqual(draft.problem(now: now), "Elige una fecha que aún no haya pasado.")
+    XCTAssertNil(draft.validated(now: now))
+  }
+
+  func testCollaborationProblemSaysWhatIsMissingAndAgreesWithValidation() {
+    var draft = CollaborationDraft()
+    XCTAssertEqual(draft.problem(), "Ponle un título al proyecto.")
+    draft.title = "Cuarteto de jazz"
+    XCTAssertEqual(draft.problem(), "Cuenta el contexto en una línea.")
+    draft.context = "Tocamos los viernes"
+    XCTAssertEqual(draft.problem(), "Indica el rol que buscas.")
+    XCTAssertNil(draft.validated())
+
+    draft.seekingRole = "Bajista"
+    XCTAssertNil(draft.problem())
+    XCTAssertNotNil(draft.validated())
+
+    draft.tagsText = "a, b, c, d, e, f, g"
+    XCTAssertEqual(draft.problem(), "Máximo 6 etiquetas.")
+    XCTAssertNil(draft.validated())
+
+    draft.tagsText = String(repeating: "x", count: CollaborationDraft.tagLimit + 1)
+    XCTAssertEqual(draft.problem(), "Cada etiqueta admite hasta 40 caracteres.")
+    XCTAssertNil(draft.validated())
+  }
+
+  func testPlacesLeft() {
+    XCTAssertEqual(EncounterDetailSheet.placesLeftText(count: 18, capacity: 30), "Quedan 12 lugares")
+    XCTAssertEqual(EncounterDetailSheet.placesLeftText(count: 29, capacity: 30), "Queda 1 lugar")
+    XCTAssertEqual(EncounterDetailSheet.placesLeftText(count: 30, capacity: 30), "Aforo completo")
+  }
+}
+
+final class EncounterPlaceTests: XCTestCase {
+  func testPickedPlaceUsesTheNameAsVenueAndTheCity() {
+    let place = PickedPlace.make(title: " Parque del Amor ", locality: "Lima", administrativeArea: "Lima")
+    XCTAssertEqual(place, PickedPlace(venue: "Parque del Amor", city: "Lima"))
+  }
+
+  func testPickingACityLeavesTheVenueEmpty() {
+    XCTAssertEqual(
+      PickedPlace.make(title: "Arequipa", locality: "arequipa", administrativeArea: nil),
+      PickedPlace(venue: "", city: "arequipa")
+    )
+  }
+
+  func testPickedPlaceFallsBackToTheRegionAndCutsToTheLimits() {
+    let long = String(repeating: "a", count: 300)
+    let place = PickedPlace.make(title: long, locality: "  ", administrativeArea: "Cusco")
+    XCTAssertEqual(place.city, "Cusco")
+    XCTAssertEqual(place.venue.count, EncounterDraft.venueLimit)
+  }
+
+  func testGoogleMapsLinkIsTheWebOne() throws {
+    let url = try XCTUnwrap(EncounterMapLinks.googleMaps(query: "Lima, Parque del Amor"))
+    let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+    XCTAssertEqual(components.scheme, "https")
+    XCTAssertEqual(components.host, "www.google.com")
+    XCTAssertEqual(components.path, "/maps/search/")
+    XCTAssertEqual(components.queryItems?.first { $0.name == "api" }?.value, "1")
+    XCTAssertEqual(components.queryItems?.first { $0.name == "query" }?.value, "Lima, Parque del Amor")
+  }
+
+  func testAppleMapsLink() throws {
+    let url = try XCTUnwrap(EncounterMapLinks.appleMaps(query: "Barranco, Lima"))
+    let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+    XCTAssertEqual(components.host, "maps.apple.com")
+    XCTAssertEqual(components.queryItems?.first { $0.name == "q" }?.value, "Barranco, Lima")
+  }
+
+  func testMapSearchPutsTheVenueFirst() {
+    XCTAssertEqual(EncounterMapLinks.searchQuery(city: "Lima", venue: "Parque del Amor"), "Parque del Amor, Lima")
+    XCTAssertEqual(EncounterMapLinks.searchQuery(city: "Arequipa", venue: nil), "Arequipa")
+    XCTAssertEqual(EncounterMapLinks.searchQuery(city: " ", venue: ""), nil)
   }
 }

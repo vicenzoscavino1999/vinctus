@@ -38,7 +38,7 @@ struct GroupView: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 32) {
+      VStack(alignment: .leading, spacing: 28) {
         if let detail = vm.detail {
           header(detail)
           postsSection(detail)
@@ -122,45 +122,54 @@ struct GroupView: View {
 
   // MARK: Header
 
-  /// "1.284 miembros · 24 publicaciones esta semana · Privado", like the web.
-  private func metaLine(_ detail: GroupDetail) -> String {
-    var parts = [
-      detail.memberCount == 1 ? "1 miembro" : "\(detail.memberCount.formatted()) miembros",
-      detail.postsPerWeek == 1 ? "1 publicación esta semana" : "\(detail.postsPerWeek) publicaciones esta semana",
-    ]
-    if detail.visibility == .private { parts.append("Privado") }
-    return parts.joined(separator: " · ")
-  }
-
+  /// Who the group is, in a card with a soft gold light: icon, category, name, description, its
+  /// numbers and the actions.
   private func header(_ detail: GroupDetail) -> some View {
-    VStack(alignment: .leading, spacing: 16) {
+    let category = detail.categoryID.flatMap { id in InterestCategory.all.first { $0.id == id } }
+    return VStack(alignment: .leading, spacing: 18) {
       HStack(alignment: .center, spacing: 16) {
-        GroupSquareIcon(name: detail.name, iconURL: detail.iconURL, size: 72)
+        GroupSquareIcon(name: detail.name, iconURL: detail.iconURL, size: 76)
         VStack(alignment: .leading, spacing: 6) {
+          if let category {
+            Text(category.title.uppercased())
+              .font(.caption2.weight(.semibold))
+              .tracking(1.4)
+              .foregroundStyle(VinctusTokens.Color.accent)
+              .lineLimit(1)
+          }
           Text(detail.name)
             .font(VinctusTokens.Typography.serif(30))
             .foregroundStyle(VinctusTokens.Color.textPrimary)
             .fixedSize(horizontal: false, vertical: true)
-          Text(metaLine(detail))
-            .font(.subheadline)
-            .foregroundStyle(VinctusTokens.Color.textMuted)
+            .accessibilityAddTraits(.isHeader)
+          if detail.visibility == .private {
+            Label("Grupo privado", systemImage: "lock.fill")
+              .font(.caption)
+              .foregroundStyle(VinctusTokens.Color.textMuted)
+          }
         }
-      }
-
-      if let category = detail.categoryID.flatMap({ id in InterestCategory.all.first { $0.id == id } }) {
-        Text(category.title)
-          .font(.caption.weight(.medium))
-          .foregroundStyle(VinctusTokens.Color.textSecondary)
-          .padding(.horizontal, 12)
-          .padding(.vertical, 6)
-          .overlay(Capsule().stroke(VinctusTokens.Color.border, lineWidth: 1))
       }
 
       if !detail.description.isEmpty {
         Text(detail.description)
           .font(.body)
           .foregroundStyle(VinctusTokens.Color.textSecondary)
+          .fixedSize(horizontal: false, vertical: true)
       }
+
+      HStack(spacing: 10) {
+        statTile(
+          value: detail.memberCount,
+          label: detail.memberCount == 1 ? "miembro" : "miembros",
+          systemImage: "person.2.fill"
+        )
+        statTile(
+          value: detail.postsPerWeek,
+          label: detail.postsPerWeek == 1 ? "publicación esta semana" : "publicaciones esta semana",
+          systemImage: "text.bubble.fill"
+        )
+      }
+      .fixedSize(horizontal: false, vertical: true)
 
       actions(detail)
 
@@ -170,6 +179,48 @@ struct GroupView: View {
           .foregroundStyle(.red)
       }
     }
+    .padding(18)
+    .background {
+      RoundedRectangle(cornerRadius: 24, style: .continuous)
+        .fill(VinctusTokens.Color.surface)
+        .overlay(
+          RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .fill(
+              LinearGradient(
+                colors: [VinctusTokens.Color.accent.opacity(0.14), .clear],
+                startPoint: .topLeading,
+                endPoint: .center
+              )
+            )
+        )
+        .overlay(
+          RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .stroke(VinctusTokens.Color.border.opacity(0.6), lineWidth: 1)
+        )
+    }
+  }
+
+  private func statTile(value: Int, label: String, systemImage: String) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 6) {
+        Image(systemName: systemImage)
+          .font(.caption)
+          .foregroundStyle(VinctusTokens.Color.accent)
+        Text(value.formatted())
+          .font(.title3.weight(.semibold))
+          .monospacedDigit()
+          .foregroundStyle(VinctusTokens.Color.textPrimary)
+      }
+      Text(label)
+        .font(.caption)
+        .foregroundStyle(VinctusTokens.Color.textMuted)
+        .lineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .padding(12)
+    .background(VinctusTokens.Color.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .accessibilityElement(children: .combine)
   }
 
   private enum ActionTone { case gold, amber, neutral }
@@ -189,10 +240,14 @@ struct GroupView: View {
       .foregroundStyle(tone == .gold ? SwiftUI.Color.black : tone == .amber ? VinctusTokens.Color.accent : VinctusTokens.Color.textPrimary)
       .background {
         if tone == .gold {
-          RoundedRectangle(cornerRadius: VinctusTokens.Radius.sm, style: .continuous).fill(VinctusTokens.Color.accent)
+          RoundedRectangle(cornerRadius: 12, style: .continuous).fill(VinctusTokens.Color.accent)
         } else {
-          RoundedRectangle(cornerRadius: VinctusTokens.Radius.sm, style: .continuous)
-            .stroke(tone == .amber ? VinctusTokens.Color.accent.opacity(0.5) : VinctusTokens.Color.border, lineWidth: 1)
+          RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(tone == .amber ? VinctusTokens.Color.accent.opacity(0.08) : VinctusTokens.Color.surface2)
+            .overlay(
+              RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(tone == .amber ? VinctusTokens.Color.accent.opacity(0.5) : VinctusTokens.Color.border.opacity(0.8), lineWidth: 1)
+            )
         }
       }
       .contentShape(Rectangle())
@@ -254,9 +309,13 @@ struct GroupView: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(VinctusTokens.Color.textPrimary)
             .frame(width: 44, height: 44)
+            .background(
+              VinctusTokens.Color.surface2,
+              in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
             .overlay(
-              RoundedRectangle(cornerRadius: VinctusTokens.Radius.sm, style: .continuous)
-                .stroke(VinctusTokens.Color.border, lineWidth: 1)
+              RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(VinctusTokens.Color.border.opacity(0.8), lineWidth: 1)
             )
         }
         .accessibilityLabel("Opciones del grupo")
@@ -264,16 +323,102 @@ struct GroupView: View {
     }
   }
 
+  // MARK: Sections
+
+  /// A section title in serif with, when given, its number in the system font (Playfair's
+  /// old-style figures make a 0 look like an "o").
+  private func sectionTitle(_ title: String, count: Int? = nil) -> some View {
+    HStack(alignment: .center, spacing: 8) {
+      Text(title)
+        .font(VinctusTokens.Typography.serif(22))
+        .foregroundStyle(VinctusTokens.Color.textPrimary)
+      if let count {
+        Text(count.formatted())
+          .font(.caption.weight(.semibold).monospacedDigit())
+          .foregroundStyle(VinctusTokens.Color.textSecondary)
+          .padding(.horizontal, 8)
+          .padding(.vertical, 3)
+          .background(VinctusTokens.Color.surface2, in: Capsule())
+      }
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
+  }
+
+  private func listCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    VStack(spacing: 0) {
+      content()
+    }
+    .background(VinctusTokens.Color.surface, in: RoundedRectangle(cornerRadius: VinctusTokens.Radius.lg, style: .continuous))
+    .overlay(
+      RoundedRectangle(cornerRadius: VinctusTokens.Radius.lg, style: .continuous)
+        .stroke(VinctusTokens.Color.border.opacity(0.6), lineWidth: 1)
+    )
+  }
+
+  private func rowDivider(leading: CGFloat) -> some View {
+    Rectangle()
+      .fill(VinctusTokens.Color.border.opacity(0.7))
+      .frame(height: 0.5)
+      .padding(.leading, leading)
+  }
+
+  private func emptyCard(
+    systemImage: String,
+    title: String,
+    message: String,
+    actionTitle: String? = nil,
+    action: (() -> Void)? = nil
+  ) -> some View {
+    VStack(spacing: 8) {
+      Image(systemName: systemImage)
+        .font(.system(size: 19, weight: .medium))
+        .foregroundStyle(VinctusTokens.Color.accent)
+        .frame(width: 46, height: 46)
+        .background(VinctusTokens.Color.accent.opacity(0.12), in: Circle())
+        .accessibilityHidden(true)
+      Text(title)
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(VinctusTokens.Color.textPrimary)
+        .padding(.top, 4)
+      Text(message)
+        .font(.footnote)
+        .foregroundStyle(VinctusTokens.Color.textMuted)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+      if let actionTitle, let action {
+        Button(action: action) {
+          Label(actionTitle, systemImage: "plus")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.black)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 9)
+            .background(VinctusTokens.Color.accent, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
+      }
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 24)
+    .padding(.horizontal, 20)
+    .background(VinctusTokens.Color.surface, in: RoundedRectangle(cornerRadius: VinctusTokens.Radius.lg, style: .continuous))
+    .overlay(
+      RoundedRectangle(cornerRadius: VinctusTokens.Radius.lg, style: .continuous)
+        .stroke(VinctusTokens.Color.border.opacity(0.6), lineWidth: 1)
+    )
+  }
+
   // MARK: Posts
 
   private func postsSection(_ detail: GroupDetail) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
+    let isPrivateLocked = detail.visibility == .private && !isJoined
+    let posts = detail.recentPosts.filter { !blockedUsers.isBlocked($0.authorID) }
+    return VStack(alignment: .leading, spacing: 12) {
       HStack {
-        Text("Publicaciones")
-          .font(VinctusTokens.Typography.serif(24))
-          .foregroundStyle(VinctusTokens.Color.textPrimary)
+        sectionTitle("Publicaciones")
         Spacer()
-        if isJoined {
+        if isJoined, !posts.isEmpty {
           Button {
             isComposing = true
           } label: {
@@ -282,39 +427,60 @@ struct GroupView: View {
               .foregroundStyle(.black)
               .padding(.horizontal, 12)
               .padding(.vertical, 7)
-              .background(VinctusTokens.Color.accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+              .background(VinctusTokens.Color.accent, in: Capsule())
           }
           .buttonStyle(.plain)
         }
       }
 
-      let isPrivateLocked = detail.visibility == .private && !isJoined
-      let posts = detail.recentPosts.filter { !blockedUsers.isBlocked($0.authorID) }
       if isPrivateLocked {
-        notice("Este grupo es privado. Solicita acceso para ver las publicaciones.")
+        emptyCard(
+          systemImage: "lock.fill",
+          title: "Publicaciones privadas",
+          message: "Solicita acceso para ver lo que se comparte en este grupo."
+        )
       } else if posts.isEmpty {
-        notice("Aún no hay publicaciones en este grupo.")
-      } else {
-        ForEach(posts) { post in
-          HStack(alignment: .center, spacing: 12) {
-            NavigationLink {
-              PostDetailView(
-                item: post.resolvedFeedItem,
-                profileRepo: profileRepo,
-                commentsRepo: AppRepos.postComments()
-              )
-            } label: {
-              GroupPostRow(post: post)
-            }
-            .buttonStyle(.plain)
-
-            ModerationMenu(
-              target: .post(postID: post.id, authorID: post.authorID),
-              authorID: post.authorID,
-              authorName: post.authorName
-            )
+        if isJoined {
+          emptyCard(
+            systemImage: "square.and.pencil",
+            title: "Aún no hay publicaciones",
+            message: "Comparte la primera idea con el grupo.",
+            actionTitle: "Publicar"
+          ) {
+            isComposing = true
           }
-          .padding(.vertical, 6)
+        } else {
+          emptyCard(
+            systemImage: "square.and.pencil",
+            title: "Aún no hay publicaciones",
+            message: "Únete para publicar y seguir lo que se comparte."
+          )
+        }
+      } else {
+        listCard {
+          ForEach(Array(posts.enumerated()), id: \.element.id) { index, post in
+            if index > 0 { rowDivider(leading: 84) }
+            HStack(alignment: .center, spacing: 12) {
+              NavigationLink {
+                PostDetailView(
+                  item: post.resolvedFeedItem,
+                  profileRepo: profileRepo,
+                  commentsRepo: AppRepos.postComments()
+                )
+              } label: {
+                GroupPostRow(post: post)
+              }
+              .buttonStyle(.plain)
+
+              ModerationMenu(
+                target: .post(postID: post.id, authorID: post.authorID),
+                authorID: post.authorID,
+                authorName: post.authorName
+              )
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+          }
         }
       }
     }
@@ -323,54 +489,66 @@ struct GroupView: View {
   // MARK: Members
 
   private func membersSection(_ detail: GroupDetail) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text("Miembros")
-        .font(VinctusTokens.Typography.serif(24))
-        .foregroundStyle(VinctusTokens.Color.textPrimary)
+    let isPrivateLocked = detail.visibility == .private && !isJoined
+    let members = detail.topMembers.filter { !blockedUsers.isBlocked($0.uid) }
+    let notShown = max(0, detail.memberCount - members.count)
+    return VStack(alignment: .leading, spacing: 12) {
+      sectionTitle("Miembros", count: isPrivateLocked ? nil : detail.memberCount)
 
-      let isPrivateLocked = detail.visibility == .private && !isJoined
-      let members = detail.topMembers.filter { !blockedUsers.isBlocked($0.uid) }
       if isPrivateLocked {
-        notice("Solo los miembros pueden ver la lista de participantes.")
+        emptyCard(
+          systemImage: "person.2.fill",
+          title: "Solo para miembros",
+          message: "Únete para ver quién participa en el grupo."
+        )
       } else if members.isEmpty {
-        notice("Sin miembros destacados por ahora.")
+        emptyCard(
+          systemImage: "person.2.fill",
+          title: "Sin miembros destacados",
+          message: "Aquí verás a quienes participan en el grupo."
+        )
       } else {
-        ForEach(members) { member in
-          Button {
-            openedProfileID = member.uid
-          } label: {
-            HStack(spacing: 12) {
-              AvatarView(name: member.name, photoURLString: member.photoURL, size: 40)
-              VStack(alignment: .leading, spacing: 2) {
-                Text(member.name)
-                  .font(.subheadline.weight(.semibold))
-                  .foregroundStyle(VinctusTokens.Color.textPrimary)
-                Text(Self.roleTitle(member.role))
-                  .font(.caption)
+        listCard {
+          ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
+            if index > 0 { rowDivider(leading: 66) }
+            Button {
+              openedProfileID = member.uid
+            } label: {
+              HStack(spacing: 12) {
+                AvatarView(name: member.name, photoURLString: member.photoURL, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(member.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(VinctusTokens.Color.textPrimary)
+                    .lineLimit(1)
+                  Text(Self.roleTitle(member.role))
+                    .font(.caption)
+                    .foregroundStyle(member.role == "admin" ? VinctusTokens.Color.accent : VinctusTokens.Color.textMuted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                  .font(.caption.weight(.semibold))
                   .foregroundStyle(VinctusTokens.Color.textMuted)
+                  .accessibilityHidden(true)
               }
-              Spacer()
+              .padding(.horizontal, 14)
+              .padding(.vertical, 10)
+              .contentShape(Rectangle())
             }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
           }
-          .buttonStyle(.plain)
+          if notShown > 0 {
+            rowDivider(leading: 14)
+            Text(notShown == 1 ? "Y 1 miembro más" : "Y \(notShown.formatted()) miembros más")
+              .font(.footnote)
+              .foregroundStyle(VinctusTokens.Color.textMuted)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.horizontal, 14)
+              .padding(.vertical, 12)
+          }
         }
       }
     }
-  }
-
-  private func notice(_ text: String) -> some View {
-    Text(text)
-      .font(.footnote)
-      .foregroundStyle(VinctusTokens.Color.textMuted)
-      .multilineTextAlignment(.center)
-      .frame(maxWidth: .infinity)
-      .padding(.vertical, 22)
-      .overlay(
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-          .stroke(VinctusTokens.Color.border.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-      )
   }
 
   static func roleTitle(_ role: String) -> String {
@@ -391,7 +569,7 @@ private struct GroupPostRow: View {
     HStack(alignment: .center, spacing: 12) {
       ZStack {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
-          .fill(VinctusTokens.Color.surface)
+          .fill(VinctusTokens.Color.surface2)
         if let image = item.previewImageURL {
           PostImageView(source: image)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))

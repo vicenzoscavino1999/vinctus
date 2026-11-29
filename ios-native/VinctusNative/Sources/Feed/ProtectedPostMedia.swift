@@ -205,14 +205,38 @@ private final class PostMediaLoader: ObservableObject {
 
 struct PostImageView: View {
   let source: String
+  /// `.fit` shows the whole photo, over a blurred copy of itself, instead of cropping it.
+  var contentMode: ContentMode = .fill
+
   var body: some View {
     if source.hasPrefix(PostMediaDownload.prefix) {
-      ProtectedPostImage(source: source)
+      ProtectedPostImage(source: source, contentMode: contentMode)
     } else {
       AsyncImage(url: URL(string: source)) { phase in
-        if case .success(let image) = phase { image.resizable().scaledToFill() }
+        if case .success(let image) = phase { PostImageFrame(image: image, contentMode: contentMode) }
         else { VinctusTokens.Color.surface2 }
       }
+    }
+  }
+}
+
+/// A loaded photo: filling its frame, or whole with a blurred copy of itself around it.
+private struct PostImageFrame: View {
+  let image: Image
+  let contentMode: ContentMode
+
+  var body: some View {
+    if contentMode == .fill {
+      image.resizable().scaledToFill()
+    } else {
+      image.resizable().scaledToFit()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+          image.resizable().scaledToFill()
+            .blur(radius: 30)
+            .opacity(0.5)
+        }
+        .clipped()
     }
   }
 }
@@ -221,11 +245,13 @@ struct PostImageView: View {
 /// through PostImageStore when the row appears, with a short fade.
 private struct ProtectedPostImage: View {
   let source: String
+  let contentMode: ContentMode
   @State private var image: UIImage?
   @State private var failed = false
 
-  init(source: String) {
+  init(source: String, contentMode: ContentMode = .fill) {
     self.source = source
+    self.contentMode = contentMode
     _image = State(initialValue: PostImageStore.cached(source, uid: Self.currentUID))
   }
 
@@ -236,7 +262,7 @@ private struct ProtectedPostImage: View {
   var body: some View {
     Group {
       if let image {
-        Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+        PostImageFrame(image: Image(uiImage: image), contentMode: contentMode).transition(.opacity)
       } else {
         VinctusTokens.Color.surface2.overlay {
           if failed {
