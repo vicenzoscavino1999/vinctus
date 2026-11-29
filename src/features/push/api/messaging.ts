@@ -20,7 +20,10 @@ import {
  * Messaging > Web Push certificates). They are public by design: every browser gets them.
  * VITE_FIREBASE_VAPID_KEY wins when set. With no key the option stays hidden.
  */
-const WEB_PUSH_KEYS: Record<string, string> = {};
+const WEB_PUSH_KEYS: Record<string, string> = {
+  'vinctus-daf32':
+    'BIwGm10pR7LM7kgw0-dkNHam1mZHZ2v1okzdHltg48xB2YaRf6RSH930A0Ht-h0Ds85e-nP-qvU4DzDrZsltE74',
+};
 
 export function webPushKey(): string | null {
   const fromEnv = import.meta.env.VITE_FIREBASE_VAPID_KEY?.trim();
