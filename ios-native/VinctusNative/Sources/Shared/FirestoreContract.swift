@@ -24,6 +24,7 @@ enum FirestoreCollections {
   static let arenaUsage = "arenaUsage"
   static let conversations = "conversations"
   static let presence = "presence"
+  static let pushTokens = "push_tokens"
 }
 
 /// Firestore subcollections, with the documents they live under.

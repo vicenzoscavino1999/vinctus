@@ -22,6 +22,7 @@ import SidebarItem from '@/shared/ui/SidebarItem';
 import CreatePostModal from '@/features/posts/components/CreatePostModal';
 import { setMetricsFlow } from '@/shared/lib/devMetrics';
 import { usePresenceHeartbeat } from '@/features/presence/hooks/usePresenceHeartbeat';
+import { usePushBridge } from '@/features/push/hooks/usePushBridge';
 
 // Lazy loaded components
 const GroupDetailPage = lazy(() => import('@/features/groups/pages/GroupDetailPage'));
@@ -250,6 +251,7 @@ const AppLayout = () => {
   const notificationCount =
     userUid && notificationBadge?.uid === userUid ? notificationBadge.count : 0;
   usePresenceHeartbeat(userUid);
+  usePushBridge(userUid);
 
   useEffect(() => {
     if (!userUid || typeof window === 'undefined') return;

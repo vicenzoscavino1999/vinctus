@@ -249,6 +249,25 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
+    // push_tokens/{token}: a device that receives push alerts (the id is its FCM token). Only
+    // the device knows its token, so whoever signs in on it may claim it: that keeps alerts
+    // for the person using the device now. The Cloud Functions read these to send.
+    match /push_tokens/{token} {
+      allow get: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow list: if false;
+      allow create, update: if isAuthenticated() && isValidPushTokenWrite(token);
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    function isValidPushTokenWrite(token) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['uid', 'token', 'platform', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.token == token
+        && data.platform in ['web', 'ios']
+        && data.updatedAt == request.time;
+    }
+
     function isValidFriendRequestCreate() {
       let data = request.resource.data;
       return data.keys().hasOnly([

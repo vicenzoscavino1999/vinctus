@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AtSign, Loader2 } from 'lucide-react';
+import { AtSign, BellRing, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/auth';
 import { useToast } from '@/shared/ui/Toast';
 import { notifyNotificationsUpdated } from '@/features/notifications/api';
+import { usePushDevice } from '@/features/push/hooks/usePushDevice';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   getUserSettings,
@@ -16,10 +17,20 @@ import {
   SettingsSwitch,
 } from '@/features/settings/components/SettingsList';
 
+const PUSH_DETAIL = {
+  checking: 'Comprobando este navegador...',
+  'not-configured': '',
+  'needs-install':
+    'En iPhone o iPad: toca Compartir, luego “Agregar a inicio”, y abre Vinctus desde ahí.',
+  unsupported: 'Este navegador no puede recibir avisos.',
+  denied: 'Bloqueaste los avisos de Vinctus en este navegador. Puedes permitirlos en sus ajustes.',
+  ready: 'Me gusta, comentarios, menciones, seguidores y mensajes',
+} as const;
+
 /**
- * Only the choices that do something today. Push alerts come with the phone notifications
- * work; the e-mail ones (emailEnabled, weeklyDigest, productUpdates) stay stored but hidden
- * until Vinctus sends e-mail.
+ * Only the choices that do something today. Push alerts are per browser (this device); the
+ * e-mail ones (emailEnabled, weeklyDigest, productUpdates) stay stored but hidden until
+ * Vinctus sends e-mail.
  */
 const SettingsNotificationsPage = () => {
   const navigate = useNavigate();
@@ -30,6 +41,7 @@ const SettingsNotificationsPage = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const loadSeqRef = useRef(0);
+  const push = usePushDevice(user?.uid ?? null);
 
   const loadSettings = useCallback(async () => {
     const seq = ++loadSeqRef.current;
@@ -81,11 +93,24 @@ const SettingsNotificationsPage = () => {
 
   const disabled = loading || saving || !user || !!loadError;
 
+  const handlePushToggle = async () => {
+    const result = await push.toggle();
+    if (result === 'on') {
+      // Push off for the whole account would keep this browser quiet too.
+      if (!settings.pushEnabled) await handleUpdate({ ...settings, pushEnabled: true });
+      showToast('Avisos activados en este navegador.', 'success');
+    } else if (result === 'denied') {
+      showToast('El navegador no dio permiso para mostrar avisos.', 'error');
+    } else if (result === 'failed') {
+      showToast('No se pudieron cambiar los avisos. Intenta de nuevo.', 'error');
+    }
+  };
+
   return (
     <div className="fade-in mx-auto max-w-2xl pb-24">
       <SettingsHeader
         title="Notificaciones"
-        subtitle="Qué avisos ves en la campana"
+        subtitle="Qué avisos te llegan y dónde"
         onBack={() => navigate(-1)}
       />
 
@@ -111,6 +136,27 @@ const SettingsNotificationsPage = () => {
         </div>
       ) : (
         <div className="space-y-8">
+          {push.availability !== 'not-configured' && (
+            <SettingsGroup
+              title="En este dispositivo"
+              footer="Con “Solo menciones”, solo te avisamos de menciones y mensajes. Los chats silenciados no avisan."
+            >
+              <SettingsSwitch
+                icon={BellRing}
+                label="Avisos push"
+                detail={
+                  push.availability === 'ready' && push.enabled
+                    ? 'Activados en este navegador'
+                    : PUSH_DETAIL[push.availability]
+                }
+                checked={push.availability === 'ready' && push.enabled}
+                onChange={() => void handlePushToggle()}
+                disabled={disabled || push.availability !== 'ready'}
+                busy={push.busy}
+              />
+            </SettingsGroup>
+          )}
+
           <SettingsGroup
             title="Actividad"
             footer="Las solicitudes de seguimiento y de grupos siempre te llegan."

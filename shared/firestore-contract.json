@@ -28,7 +28,8 @@
     "arenaDebates": "arenaDebates",
     "arenaUsage": "arenaUsage",
     "conversations": "conversations",
-    "presence": "presence"
+    "presence": "presence",
+    "pushTokens": "push_tokens"
   },
   "serverCollections": {
     "deletionJobs": "deletionJobs",

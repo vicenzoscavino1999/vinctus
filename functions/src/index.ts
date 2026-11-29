@@ -50,6 +50,7 @@ import {
 } from './collectionCleanup';
 import { reconcileArenaDebateLikeCount } from './arenaCounts';
 import { notifyMentions } from './mentions';
+import { pushActivity, pushMessage } from './push';
 import { isPublishedPost } from './postReadAccess';
 export {
   readPosts,
@@ -1552,6 +1553,59 @@ export const onMessageCreatedModeration = functions.firestore
       });
     } catch (error) {
       functions.logger.error('Failed to moderate message', {
+        conversationId,
+        messageId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+// ==========================================================
+// PUSH ALERTS
+// ==========================================================
+
+/**
+ * The bell's activity (likes, comments, mentions, follows) as a push alert to the recipient's
+ * devices. Best effort and never retried, so nobody gets the same alert twice.
+ * Trigger: onCreate notifications/{notificationId}
+ */
+export const onNotificationCreatedPush = functions.firestore
+  .document(`${COLLECTIONS.notifications}/{notificationId}`)
+  .onCreate(async (snap, context) => {
+    try {
+      const sent = await pushActivity(db, () => admin.messaging(), snap.data() ?? {});
+      if (sent > 0) {
+        functions.logger.info('Activity push sent', {
+          notificationId: context.params.notificationId,
+          devices: sent,
+        });
+      }
+    } catch (error) {
+      functions.logger.error('Failed to send activity push', {
+        notificationId: context.params.notificationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+/**
+ * A chat message as a push alert to the other members (not muted, no block). Messages that
+ * auto moderation removes (onMessageCreatedModeration) send nothing.
+ * Trigger: onCreate conversations/{conversationId}/messages/{messageId}
+ */
+export const onMessageCreatedPush = functions.firestore
+  .document(`${COLLECTIONS.conversations}/{conversationId}/${SUBCOLLECTIONS.messages}/{messageId}`)
+  .onCreate(async (snap, context) => {
+    const { conversationId, messageId } = context.params;
+    const message = snap.data() ?? {};
+    if (moderateUserText(stringFields(message, ['text'])).blocked) return;
+    try {
+      const sent = await pushMessage(db, () => admin.messaging(), { conversationId, message });
+      if (sent > 0) {
+        functions.logger.info('Message push sent', { conversationId, messageId, devices: sent });
+      }
+    } catch (error) {
+      functions.logger.error('Failed to send message push', {
         conversationId,
         messageId,
         error: error instanceof Error ? error.message : String(error),
