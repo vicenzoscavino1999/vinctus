@@ -96,6 +96,23 @@ struct CollaborationDraft: Equatable {
     else { return nil }
     return copy
   }
+
+  /// What still keeps the project from being published, said for the button; nil when it is ready.
+  /// Agrees with `validated()`.
+  func problem() -> String? {
+    func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    if trimmed(title).isEmpty { return "Ponle un título al proyecto." }
+    if trimmed(title).count > Self.titleLimit { return "El título admite hasta \(Self.titleLimit) caracteres." }
+    if trimmed(context).isEmpty { return "Cuenta el contexto en una línea." }
+    if trimmed(context).count > Self.contextLimit { return "El contexto admite hasta \(Self.contextLimit) caracteres." }
+    if trimmed(seekingRole).isEmpty { return "Indica el rol que buscas." }
+    if trimmed(seekingRole).count > Self.seekingRoleLimit { return "El rol admite hasta \(Self.seekingRoleLimit) caracteres." }
+    if trimmed(location).count > Self.locationLimit { return "La ubicación admite hasta \(Self.locationLimit) caracteres." }
+    if trimmed(topic).count > Self.topicLimit { return "El tema admite hasta \(Self.topicLimit) caracteres." }
+    if tags.count > Self.maxTags { return "Máximo \(Self.maxTags) etiquetas." }
+    if tags.contains(where: { $0.count > Self.tagLimit }) { return "Cada etiqueta admite hasta \(Self.tagLimit) caracteres." }
+    return nil
+  }
 }
 
 /// An encounter, the web's event (`events/{id}`).
@@ -157,6 +174,26 @@ struct EncounterDraft: Equatable {
           startAt > now
     else { return nil }
     return copy
+  }
+
+  /// What still keeps the encounter from being published, said for the button; nil when it is
+  /// ready. Agrees with `validated(now:)`.
+  func problem(now: Date = Date()) -> String? {
+    func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    if trimmed(title).isEmpty { return "Ponle un título al encuentro." }
+    if trimmed(title).count > Self.titleLimit { return "El título admite hasta \(Self.titleLimit) caracteres." }
+    if startAt <= now { return "Elige una fecha que aún no haya pasado." }
+    if trimmed(city).count > Self.cityLimit { return "La ciudad admite hasta \(Self.cityLimit) caracteres." }
+    if trimmed(venue).count > Self.venueLimit { return "El lugar admite hasta \(Self.venueLimit) caracteres." }
+    if !trimmed(capacityText).isEmpty {
+      guard let capacity, capacity >= 1, capacity <= Self.capacityLimit else {
+        return "El aforo va de 1 a 100.000 personas."
+      }
+    }
+    if trimmed(description).count > Self.descriptionLimit {
+      return "La descripción admite hasta \(Self.descriptionLimit) caracteres."
+    }
+    return nil
   }
 }
 
