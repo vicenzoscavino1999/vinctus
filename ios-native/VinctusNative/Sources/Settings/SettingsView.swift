@@ -81,44 +81,9 @@ struct SettingsView: View {
         Text("Toca para permitir o retirar el permiso. Sin permiso, Chat con IA y Arena IA no envían nada.")
       }
 
+      PrivacyChoicesSection(viewModel: viewModel, userID: authVM.currentUserID)
+
       Section {
-        if let privacyError = viewModel.privacyErrorMessage {
-          VStack(alignment: .leading, spacing: 8) {
-            Text(privacyError)
-              .font(.footnote)
-              .foregroundStyle(.red)
-            Button("Reintentar") {
-              Task { await viewModel.refreshPrivacy(userID: authVM.currentUserID) }
-            }
-            .buttonStyle(.bordered)
-          }
-        } else {
-          Toggle(
-            isOn: Binding(
-              get: { viewModel.accountVisibility == .private },
-              set: { isPrivate in
-                Task { await viewModel.setAccountPrivate(isPrivate, userID: authVM.currentUserID) }
-              }
-            )
-          ) {
-            VStack(alignment: .leading, spacing: 2) {
-              Text("Cuenta privada")
-              Text("Solo seguidores aprobados ven tus publicaciones")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            }
-          }
-          .disabled(
-            authVM.currentUserID == nil ||
-              viewModel.isLoadingPrivacy ||
-              viewModel.isSavingPrivacy
-          )
-        }
-
-        NavigationLink(destination: BlockedUsersView()) {
-          Label("Usuarios bloqueados", systemImage: "hand.raised")
-        }
-
         if let userEmail = authVM.currentUserEmail {
           Button {
             sendPasswordReset(to: userEmail)
@@ -161,7 +126,7 @@ struct SettingsView: View {
             .foregroundStyle(.green)
         }
       } header: {
-        Text("Privacidad y seguridad")
+        Text("Seguridad")
       }
 
       Section("Legal y soporte") {

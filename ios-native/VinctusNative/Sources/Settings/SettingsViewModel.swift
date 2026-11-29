@@ -10,7 +10,8 @@ final class SettingsViewModel: ObservableObject {
   @Published var errorMessage: String?
   @Published var infoMessage: String?
 
-  @Published private(set) var accountVisibility: ProfileAccountVisibility = .public
+  @Published private(set) var privacy = PrivacyChoices.default
+  var accountVisibility: ProfileAccountVisibility { privacy.accountVisibility }
   @Published private(set) var isLoadingPrivacy = false
   @Published private(set) var isSavingPrivacy = false
   @Published var privacyErrorMessage: String?
@@ -136,16 +137,16 @@ final class SettingsViewModel: ObservableObject {
     securityInfoMessage = nil
 
     guard let userID, !userID.isEmpty else {
-      accountVisibility = .public
+      privacy = .default
       isLoadingPrivacy = false
       return
     }
 
     isLoadingPrivacy = true
     do {
-      let loaded = try await accountSecurityRepo.fetchAccountVisibility(uid: userID)
+      let loaded = try await accountSecurityRepo.fetchPrivacyChoices(uid: userID)
       guard !Task.isCancelled, generation == privacyGeneration else { return }
-      accountVisibility = loaded
+      privacy = loaded
     } catch {
       guard !Task.isCancelled, generation == privacyGeneration else { return }
       AppLog.settings.error(
@@ -170,7 +171,7 @@ final class SettingsViewModel: ObservableObject {
 
     let generation = privacyGeneration
     let previousVisibility = accountVisibility
-    accountVisibility = nextVisibility
+    privacy.accountVisibility = nextVisibility
     isSavingPrivacy = true
     securityErrorMessage = nil
     securityInfoMessage = nil
@@ -189,11 +190,41 @@ final class SettingsViewModel: ObservableObject {
         isSavingPrivacy = false
         return
       }
-      accountVisibility = previousVisibility
+      privacy.accountVisibility = previousVisibility
       AppLog.settings.error(
         "privacy.update.failed errorType=\(AppLog.errorType(error), privacy: .public)"
       )
       securityErrorMessage = "No se pudo guardar el cambio de privacidad."
+    }
+
+    isSavingPrivacy = false
+  }
+
+  /// One of the Privacidad switches, shown at once and put back if saving fails.
+  func setPrivacyChoice(_ choice: PrivacyChoice, enabled: Bool, userID: String?) async {
+    guard !isSavingPrivacy, !isLoadingPrivacy, privacyErrorMessage == nil else { return }
+    guard let userID, !userID.isEmpty else {
+      privacyErrorMessage = "Sesión no válida para actualizar privacidad."
+      return
+    }
+    guard privacy[choice] != enabled else { return }
+
+    let generation = privacyGeneration
+    privacy[choice] = enabled
+    isSavingPrivacy = true
+    securityErrorMessage = nil
+    securityInfoMessage = nil
+
+    do {
+      try await accountSecurityRepo.setPrivacyChoice(uid: userID, choice: choice, enabled: enabled)
+    } catch {
+      if generation == privacyGeneration {
+        privacy[choice] = !enabled
+        securityErrorMessage = "No se pudo guardar el cambio de privacidad."
+      }
+      AppLog.settings.error(
+        "privacy.choice.failed errorType=\(AppLog.errorType(error), privacy: .public)"
+      )
     }
 
     isSavingPrivacy = false

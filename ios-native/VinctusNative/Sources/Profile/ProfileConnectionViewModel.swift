@@ -13,6 +13,8 @@ final class ProfileConnectionViewModel: ObservableObject {
   /// Set when the conversation is ready; the view navigates to it and clears it on the way back.
   @Published var openedConversationID: String?
   @Published private(set) var messageError: String?
+  /// They only accept new messages from people they follow, and you aren't one with no chat yet.
+  @Published private(set) var messagesClosed = false
 
   private let userID: String
   private let chatRepo: ChatRepo
@@ -32,6 +34,15 @@ final class ProfileConnectionViewModel: ObservableObject {
     }
   }
 
+  /// Shows "No recibe mensajes nuevos" in place of Mensaje before anyone taps it.
+  func checkMessagesOpen(allowsNewMessages: Bool) async {
+    guard !allowsNewMessages else {
+      messagesClosed = false
+      return
+    }
+    messagesClosed = !(await chatRepo.canOpenDirectConversation(with: userID))
+  }
+
   func openConversation() async {
     guard !isOpeningConversation else { return }
     isOpeningConversation = true
@@ -39,6 +50,8 @@ final class ProfileConnectionViewModel: ObservableObject {
     defer { isOpeningConversation = false }
     do {
       openedConversationID = try await chatRepo.openDirectConversation(with: userID)
+    } catch ChatRepoError.directMessagesClosed {
+      messagesClosed = true
     } catch {
       messageError = (error as? LocalizedError)?.errorDescription ?? "No se pudo abrir la conversación."
     }

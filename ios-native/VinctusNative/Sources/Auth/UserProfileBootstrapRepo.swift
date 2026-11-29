@@ -49,6 +49,9 @@ final class FirebaseUserProfileBootstrapRepo: UserProfileBootstrapRepo {
     let resolvedDisplayName: String?
     let resolvedPhotoURL: String?
     let accountVisibility: String
+    // Mirrored to users_public at every sign-in, like the web, so others see the current choice.
+    var allowDirectMessages = true
+    var showInSearch = true
 
     if isNewUser {
       resolvedDisplayName = authDisplayName
@@ -83,6 +86,10 @@ final class FirebaseUserProfileBootstrapRepo: UserProfileBootstrapRepo {
       resolvedDisplayName = storedDisplayName ?? authDisplayName
       resolvedPhotoURL = storedPhotoURL ?? authPhotoURL
       accountVisibility = storedVisibility == "private" ? "private" : "public"
+      if storedVisibility == "public" || storedVisibility == "private" {
+        allowDirectMessages = (privacy?["allowDirectMessages"] as? Bool) != false
+        showInSearch = (privacy?["showInSearch"] as? Bool) != false
+      }
 
       var updates: [String: Any] = [:]
       if storedDisplayName == nil, let authDisplayName {
@@ -125,6 +132,8 @@ final class FirebaseUserProfileBootstrapRepo: UserProfileBootstrapRepo {
       "displayNameLowercase": nullable(resolvedDisplayName?.lowercased()),
       "photoURL": nullable(resolvedPhotoURL),
       "accountVisibility": accountVisibility,
+      "allowDirectMessages": allowDirectMessages,
+      "showInSearch": showInSearch,
       "updatedAt": FieldValue.serverTimestamp(),
     ]
 
@@ -143,7 +152,7 @@ final class FirebaseUserProfileBootstrapRepo: UserProfileBootstrapRepo {
     "allowDirectMessages": true,
     "showOnlineStatus": true,
     "showLastActive": true,
-    "allowFriendRequests": true,
+    "showInSearch": true,
     "blockedUsers": [String](),
   ]
 
