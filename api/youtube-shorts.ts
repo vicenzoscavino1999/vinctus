@@ -55,6 +55,12 @@ const SHORTS_CACHE = new Map<string, CacheEntry>();
 const SHORTS_CACHE_MAX_ENTRIES = 120;
 const DEFAULT_CACHE_TTL_SECONDS = 72 * 60 * 60;
 const DEFAULT_QUERY = 'shorts ciencia tecnologia musica historia naturaleza filosofia';
+// Search when the topics find nothing.
+const FALLBACK_SEARCH_TERMS = '#shorts';
+const MAX_SEARCH_TERMS = 8;
+// An empty list is kept only a few minutes, so one bad answer doesn't empty the stories for days.
+const EMPTY_RESULT_TTL_SECONDS = 10 * 60;
+const DEFAULT_RELEVANCE_LANGUAGE = 'es';
 const REQUEST_TIMEOUT_MS = 8000;
 const DEFAULT_RATE_LIMITS = {
   day: 400,
@@ -133,6 +139,22 @@ function normalizeQuery(rawQuery: string | null): string {
   return normalized;
 }
 
+/**
+ * The words of `q` are a list of topics. YouTube search requires all the words of a query, so
+ * "shorts ciencia tecnologia musica" finds nothing; the topics become alternatives instead
+ * ("ciencia|tecnologia|musica"). "shorts" is left out because `videoDuration=short` already asks
+ * for short videos. A query that already uses YouTube's operators (|, - or quotes) is kept.
+ */
+export function buildSearchTerms(query: string): string {
+  if (/[|"]/.test(query) || /(^|\s)-\S/.test(query)) return query;
+  const topics = query
+    .split(' ')
+    .map((word) => word.trim().toLowerCase())
+    .filter((word) => word.length > 0 && !/^#?shorts?$/.test(word));
+  const unique = [...new Set(topics)].slice(0, MAX_SEARCH_TERMS);
+  return unique.length > 0 ? unique.join('|') : FALLBACK_SEARCH_TERMS;
+}
+
 function parseLimit(rawLimit: string | null): number {
   if (!rawLimit) return 40;
   const trimmed = rawLimit.trim();
@@ -180,6 +202,13 @@ function getRegionCode(): string {
     normalizeString(process.env.YOUTUBE_SHORTS_REGION_CODE)?.toUpperCase() ||
     normalizeString(process.env.YOUTUBE_SEARCH_REGION_CODE)?.toUpperCase() ||
     'US'
+  );
+}
+
+function getRelevanceLanguage(): string {
+  return (
+    normalizeString(process.env.YOUTUBE_SHORTS_LANGUAGE)?.toLowerCase() ||
+    DEFAULT_RELEVANCE_LANGUAGE
   );
 }
 
@@ -247,19 +276,20 @@ function mapShortItems(items: YouTubeShortsApiItem[]): YouTubeShortsItem[] {
     .filter((item): item is YouTubeShortsItem => item !== null);
 }
 
-async function fetchShortsData(params: {
+async function searchShorts(params: {
   apiKey: string;
   limit: number;
-  query: string;
   regionCode: string;
-}): Promise<Omit<YouTubeShortsPayload, 'cached' | 'ttlSeconds'>> {
+  searchTerms: string;
+}): Promise<YouTubeShortsItem[]> {
   const searchParams = new URLSearchParams({
     key: params.apiKey,
     maxResults: String(params.limit),
-    order: 'date',
+    order: 'relevance',
     part: 'snippet',
-    q: params.query,
+    q: params.searchTerms,
     regionCode: params.regionCode,
+    relevanceLanguage: getRelevanceLanguage(),
     safeSearch: 'moderate',
     type: 'video',
     videoDuration: 'short',
@@ -291,14 +321,7 @@ async function fetchShortsData(params: {
 
     const payload = (await response.json().catch(() => null)) as YouTubeShortsApiResponse | null;
     const rawItems = Array.isArray(payload?.items) ? payload.items : [];
-    const items = mapShortItems(rawItems);
-
-    return {
-      fetchedAt: new Date().toISOString(),
-      items,
-      limit: params.limit,
-      query: params.query,
-    };
+    return mapShortItems(rawItems);
   } catch (error) {
     if ((error as { name?: string })?.name === 'AbortError') {
       throw new RequestError('YouTube Shorts API timeout', 504);
@@ -308,6 +331,25 @@ async function fetchShortsData(params: {
   } finally {
     clearTimeout(timeoutId);
   }
+}
+
+async function fetchShortsData(params: {
+  apiKey: string;
+  limit: number;
+  query: string;
+  regionCode: string;
+}): Promise<Omit<YouTubeShortsPayload, 'cached' | 'ttlSeconds'>> {
+  const searchTerms = buildSearchTerms(params.query);
+  let items = await searchShorts({ ...params, searchTerms });
+  if (items.length === 0 && searchTerms !== FALLBACK_SEARCH_TERMS) {
+    items = await searchShorts({ ...params, searchTerms: FALLBACK_SEARCH_TERMS });
+  }
+  return {
+    fetchedAt: new Date().toISOString(),
+    items,
+    limit: params.limit,
+    query: params.query,
+  };
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -346,12 +388,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const cachedEntry = SHORTS_CACHE.get(cacheKey);
 
     if (cachedEntry && cachedEntry.expiresAt > now) {
-      res.setHeader('Cache-Control', buildCacheControl(ttlSeconds));
+      res.setHeader('Cache-Control', buildCacheControl(cachedEntry.payload.ttlSeconds));
       res.setHeader('X-YouTube-Shorts-Cache', 'HIT');
       return res.status(200).json({
         ...cachedEntry.payload,
         cached: true,
-        ttlSeconds,
       } satisfies YouTubeShortsPayload);
     }
 
@@ -361,17 +402,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       query,
       regionCode,
     });
+    const entryTtlSeconds =
+      fetched.items.length > 0 ? ttlSeconds : Math.min(ttlSeconds, EMPTY_RESULT_TTL_SECONDS);
     const payload: Omit<YouTubeShortsPayload, 'cached'> = {
       ...fetched,
-      ttlSeconds,
+      ttlSeconds: entryTtlSeconds,
     };
     SHORTS_CACHE.set(cacheKey, {
-      expiresAt: now + ttlSeconds * 1000,
+      expiresAt: now + entryTtlSeconds * 1000,
       payload,
     });
     pruneCache();
 
-    res.setHeader('Cache-Control', buildCacheControl(ttlSeconds));
+    res.setHeader('Cache-Control', buildCacheControl(entryTtlSeconds));
     res.setHeader('X-YouTube-Shorts-Cache', 'MISS');
     return res.status(200).json({
       ...payload,
