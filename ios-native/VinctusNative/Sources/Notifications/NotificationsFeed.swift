@@ -5,6 +5,8 @@ enum ActivityKind: String, Hashable, Sendable {
   case like = "post_like"
   case comment = "post_comment"
   case follow = "follow"
+  /// "@Ana" in a post or comment (written by a Cloud Function, see functions/src/mentions.ts).
+  case mention = "mention"
 }
 
 /// One document of `notifications`.
@@ -17,6 +19,8 @@ struct ActivityNotification: Identifiable, Hashable, Sendable {
   let postID: String?
   let postSnippet: String?
   let commentText: String?
+  /// For a mention in a comment, which comment; nil when it was in the post itself.
+  let commentID: String?
   let createdAt: Date
   var read: Bool
 
@@ -29,6 +33,7 @@ struct ActivityNotification: Identifiable, Hashable, Sendable {
     postID: String? = nil,
     postSnippet: String? = nil,
     commentText: String? = nil,
+    commentID: String? = nil,
     createdAt: Date,
     read: Bool
   ) {
@@ -40,6 +45,7 @@ struct ActivityNotification: Identifiable, Hashable, Sendable {
     self.postID = postID
     self.postSnippet = postSnippet
     self.commentText = commentText
+    self.commentID = commentID
     self.createdAt = createdAt
     self.read = read
   }
@@ -58,6 +64,7 @@ struct ActivityNotification: Identifiable, Hashable, Sendable {
       postID: FirestoreValue.string(data["postId"]),
       postSnippet: FirestoreValue.string(data["postSnippet"]),
       commentText: FirestoreValue.string(data["commentText"]),
+      commentID: FirestoreValue.string(data["commentId"]),
       createdAt: FirestoreValue.date(data["createdAt"]) ?? Date(),
       read: data["read"] as? Bool ?? false
     )
@@ -65,7 +72,10 @@ struct ActivityNotification: Identifiable, Hashable, Sendable {
 }
 
 enum ActivityFilter: String, CaseIterable, Identifiable {
-  case all, unread, like, comment, follow
+  case all, unread, like, comment, mention, follow
+
+  /// With Ajustes > Notificaciones > "Solo menciones" there is nothing else to filter.
+  static let mentionsOnlyCases: [ActivityFilter] = [.all, .unread]
 
   var id: String { rawValue }
 
@@ -75,6 +85,7 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     case .unread: return "No leídas"
     case .like: return "Me gusta"
     case .comment: return "Comentarios"
+    case .mention: return "Menciones"
     case .follow: return "Seguidores"
     }
   }
@@ -85,6 +96,7 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     case .unread: return !item.read
     case .like: return item.kind == .like
     case .comment: return item.kind == .comment
+    case .mention: return item.kind == .mention
     case .follow: return item.kind == .follow
     }
   }
@@ -163,7 +175,7 @@ enum NotificationsFeed {
       switch item.kind {
       case .follow: key = "follow:\(item.fromUID)"
       case .like: key = item.postID.map { "like:\($0):\(period.rawValue)" } ?? "item:\(item.id)"
-      case .comment: key = "item:\(item.id)"
+      case .comment, .mention: key = "item:\(item.id)"
       }
       var group = groups[key] ?? ActivityGroup(id: key, kind: item.kind, section: period, items: [], actors: [])
       if groups[key] == nil { order.append(key) }
@@ -191,6 +203,8 @@ enum NotificationsFeed {
     case .follow: action = "empezó a seguirte"
     case .like: action = "\(count > 1 ? "le dieron" : "le dio") “Me gusta” a tu publicación"
     case .comment: action = "comentó en tu publicación"
+    case .mention:
+      action = group.latest.commentID == nil ? "te mencionó en una publicación" : "te mencionó en un comentario"
     }
     return (names, others, action)
   }

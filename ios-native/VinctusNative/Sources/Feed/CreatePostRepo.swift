@@ -143,14 +143,17 @@ final class FirebaseCreatePostRepo: CreatePostRepo {
             return "ready"
           }
         } else {
-          transaction.setData([
+          var fields: [String: Any] = [
             "postId": postID, "authorId": uid,
             "authorSnapshot": authorFields,
             "title": title ?? NSNull(), "text": text, "content": text,
             "status": "uploading", "media": [], "groupId": groupValue ?? NSNull(), "categoryId": categoryValue ?? NSNull(),
             "likeCount": 0, "commentCount": 0,
             "createdAt": FieldValue.serverTimestamp(), "updatedAt": NSNull(),
-          ], forDocument: post)
+          ]
+          let mentions = Array(draft.mentions.filter { $0 != uid }.prefix(Mentions.maxCount))
+          if !mentions.isEmpty { fields["mentions"] = mentions }
+          transaction.setData(fields, forDocument: post)
         }
       } catch { errorPointer?.pointee = error as NSError }
       return "uploading"

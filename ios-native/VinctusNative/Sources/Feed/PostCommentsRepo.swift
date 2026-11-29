@@ -24,12 +24,17 @@ struct PostCommentsPage {
 
 protocol PostCommentsRepo {
   func fetchComments(postID: String, limit: Int, after cursor: PostCommentsCursor?) async throws -> PostCommentsPage
-  func addComment(postID: String, text: String, commentID: String) async throws
+  /// `mentions`: people picked with "@" (uids); a Cloud Function lets them know.
+  func addComment(postID: String, text: String, commentID: String, mentions: [String]) async throws
 }
 
 extension PostCommentsRepo {
   func fetchComments(postID: String, limit: Int) async throws -> PostCommentsPage {
     try await fetchComments(postID: postID, limit: limit, after: nil)
+  }
+
+  func addComment(postID: String, text: String, commentID: String) async throws {
+    try await addComment(postID: postID, text: text, commentID: commentID, mentions: [])
   }
 
   func addComment(postID: String, text: String) async throws {
@@ -99,7 +104,7 @@ final class FirebasePostCommentsRepo: PostCommentsRepo {
       nextCursor: result.cursor.map { PostCommentsCursor(token: $0) }, hasMore: result.hasMore)
   }
 
-  func addComment(postID: String, text: String, commentID: String) async throws {
+  func addComment(postID: String, text: String, commentID: String, mentions: [String]) async throws {
     guard FirebaseApp.app() != nil else { throw PostCommentsRepoError.firebaseNotConfigured }
 
     let normalizedPostID = postID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -127,13 +132,15 @@ final class FirebasePostCommentsRepo: PostCommentsRepo {
       "photoURL": authorSnapshot.photoURL ?? NSNull(),
     ]
 
-    let payload: [String: Any] = [
+    var payload: [String: Any] = [
       "postId": normalizedPostID,
       "authorId": currentUser.uid,
       "authorSnapshot": authorSnapshotPayload,
       "text": normalizedText,
       "createdAt": FieldValue.serverTimestamp(),
     ]
+    let mentioned = Array(mentions.filter { $0 != currentUser.uid }.prefix(Mentions.maxCount))
+    if !mentioned.isEmpty { payload["mentions"] = mentioned }
 
     let uid = currentUser.uid
     // True when this call created the comment (a retry of an accepted write returns false).

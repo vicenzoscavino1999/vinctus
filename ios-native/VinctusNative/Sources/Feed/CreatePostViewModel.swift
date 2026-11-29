@@ -65,9 +65,14 @@ final class CreatePostViewModel: ObservableObject {
     characterLimit - characterCount
   }
 
+  /// The people picked with "@" in the text (see MentionSuggestionsModel).
+  var mentionPicks: [Mentions.Pick] = []
+
   private var draft: NativePostDraft {
-    NativePostDraft(title: draftTitle, text: normalizedText(draftText), files: attachments,
-      youtubeVideoID: normalizedText(youtubeURL).isEmpty ? nil : YouTubeLink.videoID(from: youtubeURL))
+    let text = normalizedText(draftText)
+    return NativePostDraft(title: draftTitle, text: text, files: attachments,
+      youtubeVideoID: normalizedText(youtubeURL).isEmpty ? nil : YouTubeLink.videoID(from: youtubeURL),
+      mentions: Mentions.mentionedUIDs(in: text, picks: mentionPicks, authorUID: nil))
   }
 
   private var identity: NativePostDraftIdentity {

@@ -11,6 +11,8 @@ private final class FakeNotificationsRepo: NotificationsRepo, @unchecked Sendabl
   var failingDeletes: Set<String> = []
   var failsAccept = false
   var badge = 0
+  /// What `fetchMentionsOnly` answers ("Solo menciones").
+  var mentionsOnly = false
   private var _markedRead: [[String]] = []
   private var _deleted: [String] = []
   private var _accepted: [String] = []
@@ -61,6 +63,8 @@ private final class FakeNotificationsRepo: NotificationsRepo, @unchecked Sendabl
     lock.withLock { _badgeCalls += 1 }
     return badge
   }
+
+  func fetchMentionsOnly() async -> Bool { mentionsOnly }
 }
 
 private let now = Date(timeIntervalSince1970: 1_795_000_000) // 2026-11-18
@@ -163,6 +167,26 @@ final class NotificationsFeedTests: XCTestCase {
     XCTAssertNil(ActivityNotification(id: "x", data: ["type": "unknown", "fromUid": "ana"]))
     XCTAssertNil(ActivityNotification(id: "y", data: ["type": "follow"]))
   }
+
+  func testMentionsSayWhereAndStayOneRowEach() {
+    let inPost = ActivityNotification(id: "m1", data: [
+      "type": "mention", "fromUid": "ana", "fromUserName": "Ana", "postId": "p1", "commentId": NSNull(),
+    ])
+    let inComment = ActivityNotification(id: "m2", data: [
+      "type": "mention", "fromUid": "ana", "fromUserName": "Ana", "postId": "p1", "commentId": "c1",
+    ])
+    XCTAssertEqual(inPost?.kind, .mention)
+    XCTAssertNil(inPost?.commentID)
+    XCTAssertEqual(inComment?.commentID, "c1")
+
+    let sections = NotificationsFeed.group([inPost!, inComment!], now: Date(), calendar: calendar)
+    XCTAssertEqual(sections.first?.groups.map(NotificationsFeed.sentence), [
+      "Ana te mencionó en una publicación",
+      "Ana te mencionó en un comentario",
+    ])
+    XCTAssertTrue(ActivityFilter.mention.matches(inPost!))
+    XCTAssertFalse(ActivityFilter.mention.matches(notification("l1")))
+  }
 }
 
 @MainActor
@@ -182,6 +206,20 @@ final class NotificationsViewModelTests: XCTestCase {
     XCTAssertEqual(vm.count(.groups), 1)
     XCTAssertEqual(vm.unreadRows, 1)
     XCTAssertFalse(vm.isLoadingRequests)
+  }
+
+  func testSoloMencionesShowsOnlyMentionsAndItsFilters() async {
+    let repo = FakeNotificationsRepo()
+    repo.mentionsOnly = true
+    repo.pages = [ActivityPage(items: [notification("l1"), notification("m1", .mention)], cursor: nil, hasMore: false)]
+    let vm = NotificationsViewModel(repo: repo)
+    vm.filter = .like
+
+    await vm.loadActivity()
+
+    XCTAssertTrue(vm.mentionsOnly)
+    XCTAssertEqual(vm.activity.map(\.id), ["m1"])
+    XCTAssertEqual(vm.filter, .all, "Me gusta isn't offered with Solo menciones")
   }
 
   func testSkipsPagesMadeOnlyOfBlockedSenders() async {
