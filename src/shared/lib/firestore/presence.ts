@@ -1,6 +1,6 @@
 import {
   doc,
-  onSnapshot,
+  onSnapshot as _onSnapshot,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -71,7 +71,7 @@ export function subscribeToPresence(
   uid: string,
   onData: (presence: PresenceRead | null) => void,
 ): Unsubscribe {
-  const unsubscribe = onSnapshot(
+  const unsubscribe = _onSnapshot(
     doc(db, COLLECTIONS.presence, uid),
     (snapshot) => {
       trackFirestoreRead('firestore.onSnapshot');
