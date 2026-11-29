@@ -1,9 +1,11 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Image as ImageIcon, Loader2, Film, FileText, Link2, Play } from 'lucide-react';
 import { useAuth } from '@/context/auth';
 import { useCreatePost } from '@/features/posts/hooks/useCreatePost';
 import { useGroupName } from '@/features/posts/hooks/useGroupName';
+import { useMentionComposer } from '@/features/posts/hooks/useMentionComposer';
+import { MentionSuggestions } from '@/features/posts/components/MentionSuggestions';
 import { formatBytes } from '@/shared/lib/formatUtils';
 import { formatYouTubeDuration, formatYouTubeViews } from '@/shared/lib/youtubeApi';
 import { LIMITS } from '@/shared/lib/firestore/firestoreContract';
@@ -42,6 +44,7 @@ const CreatePostSession = ({
   const formId = useId();
   const groupName = useGroupName(groupId);
   const [showYoutubeField, setShowYoutubeField] = useState(false);
+  const editor = useRef<HTMLTextAreaElement>(null);
   const {
     user,
     title,
@@ -90,6 +93,7 @@ const CreatePostSession = ({
     redirectTo,
     onCreated,
   });
+  const mentions = useMentionComposer({ text, setText, editor, selfUid: user?.uid });
 
   if (!isOpen) return null;
 
@@ -166,16 +170,28 @@ const CreatePostSession = ({
             </p>
           )}
 
-          <textarea
-            disabled={draftRestoring}
-            aria-label="Descripción de la publicación"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="¿Qué quieres compartir?"
-            className="mt-3 min-h-[9rem] w-full resize-none bg-transparent text-[17px] leading-relaxed text-white placeholder-neutral-500 focus:outline-none"
-            maxLength={LIMITS.posts.textMaxLength}
-            autoFocus
-          />
+          <div className="relative">
+            <textarea
+              ref={editor}
+              disabled={draftRestoring}
+              aria-label="Descripción de la publicación"
+              value={text}
+              onChange={(event) => {
+                setText(event.target.value);
+                mentions.track();
+              }}
+              onKeyDown={mentions.onKeyDown}
+              onKeyUp={mentions.track}
+              onClick={mentions.track}
+              onBlur={mentions.close}
+              {...mentions.inputProps}
+              placeholder="¿Qué quieres compartir? Usa @ para mencionar a alguien"
+              className="mt-3 min-h-[9rem] w-full resize-none bg-transparent text-[17px] leading-relaxed text-white placeholder-neutral-500 focus:outline-none"
+              maxLength={LIMITS.posts.textMaxLength}
+              autoFocus
+            />
+            <MentionSuggestions composer={mentions} className="absolute left-0 top-full -mt-2" />
+          </div>
           {nearLimit(text, LIMITS.posts.textMaxLength) && (
             <p className="text-right text-xs tabular-nums text-neutral-500">
               {text.length}/{LIMITS.posts.textMaxLength}
@@ -440,7 +456,7 @@ const CreatePostSession = ({
             </button>
 
             <button
-              onClick={() => void handleSubmit()}
+              onClick={() => void handleSubmit(mentions.mentions)}
               disabled={!canSubmit}
               className="ml-auto flex h-10 items-center justify-center gap-2 rounded-full bg-brand-gold px-5 text-sm font-semibold text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >

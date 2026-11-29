@@ -39,6 +39,10 @@ export const authorSnapshotSchema = z.object({
 
 export const commentTextSchema = z.string().trim().min(1).max(LIMITS.comments.textMaxLength);
 
+/** People picked with "@" in a post or comment (firestore.rules allows up to 10). */
+export const MAX_MENTIONS = 10;
+export const mentionsSchema = z.array(idSchema).max(MAX_MENTIONS);
+
 export const OWNER_IDS_READ_CHUNK_SIZE = 200;
 export const ownerIdsSchema = z.array(idSchema).min(1).max(OWNER_IDS_READ_CHUNK_SIZE);
 
@@ -76,6 +80,7 @@ export const createPostUploadingInputSchema = z
       .max(LIMITS.posts.categoryIdMaxLength)
       .nullable()
       .optional(),
+    mentions: mentionsSchema.optional(),
   })
   .refine((input) => Boolean(input.text || input.title?.trim()), {
     message: 'Escribe un título o una descripción.',

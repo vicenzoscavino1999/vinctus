@@ -315,6 +315,30 @@ describe('Post write authorization at the server boundary', () => {
     }
   });
 
+  it('accepts up to ten mentioned people on new posts and comments', async () => {
+    const db = await seed();
+    const eleven = Array.from({ length: 11 }, (_, index) => `person${index}`);
+    const comment = (id: string, mentions: unknown) =>
+      db.doc(`posts/post/comments/${id}`).set({
+        postId: 'post',
+        authorId: viewer,
+        authorSnapshot: { displayName: 'Reader', photoURL: null },
+        text: 'Hola @author',
+        createdAt: timestamp(),
+        mentions,
+      });
+
+    await assertSucceeds(comment('mentions-ok', [author]));
+    await assertFails(comment('mentions-many', eleven));
+    await assertFails(comment('mentions-text', author));
+    await assertSucceeds(
+      db.doc('posts/mentions-ok').set({ ...draft('mentions-ok'), mentions: [author] }),
+    );
+    await assertFails(
+      db.doc('posts/mentions-many').set({ ...draft('mentions-many'), mentions: eleven }),
+    );
+  });
+
   it.each(['author-blocks-reader', 'reader-blocks-author'])(
     'denies interactions when %s',
     async (direction) => {

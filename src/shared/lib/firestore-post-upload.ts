@@ -42,6 +42,8 @@ export type CreatePostUploadingInput = {
   text: string;
   groupId?: string | null;
   categoryId?: string | null;
+  /** People picked with "@"; a Cloud Function lets them know once the post is ready. */
+  mentions?: string[];
 };
 
 /**
@@ -85,6 +87,7 @@ export async function createPostUploading(input: CreatePostUploadingInput): Prom
       updatedAt: null,
       groupId: input.groupId ?? null,
       categoryId: input.categoryId ?? null,
+      ...(input.mentions && input.mentions.length > 0 ? { mentions: input.mentions } : {}),
     });
     return false;
   });

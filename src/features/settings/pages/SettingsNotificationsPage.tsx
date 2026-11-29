@@ -3,6 +3,7 @@ import { AtSign, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/auth';
 import { useToast } from '@/shared/ui/Toast';
+import { notifyNotificationsUpdated } from '@/features/notifications/api';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   getUserSettings,
@@ -67,6 +68,8 @@ const SettingsNotificationsPage = () => {
     setSaving(true);
     try {
       await updateNotificationSettings(user.uid, next);
+      // The bell's count follows "Solo menciones".
+      notifyNotificationsUpdated();
     } catch (error) {
       console.error('Error saving notification settings:', error);
       setSettings(previous);

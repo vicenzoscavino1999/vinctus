@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
+  AtSign,
   Bell,
   Check,
   ChevronRight,
@@ -28,8 +29,13 @@ const FILTERS: Array<{ id: ActivityFilter; label: string }> = [
   { id: 'unread', label: 'No leídas' },
   { id: 'post_like', label: 'Me gusta' },
   { id: 'post_comment', label: 'Comentarios' },
+  { id: 'mention', label: 'Menciones' },
   { id: 'follow', label: 'Seguidores' },
 ];
+/** With "Solo menciones" there is nothing else to filter. */
+const MENTIONS_ONLY_FILTERS = FILTERS.filter(
+  (option) => option.id === 'all' || option.id === 'unread',
+);
 
 type Props = {
   feed: ActivityFeed;
@@ -37,9 +43,13 @@ type Props = {
   onOpenRequests: () => void;
 };
 
-/** "Actividad": pending requests at the top, then likes, comments and follows by period. */
+/**
+ * "Actividad": pending requests at the top, then likes, comments, mentions and follows by period.
+ */
 export default function ActivityPanel({ feed, requests, onOpenRequests }: Props) {
-  const [filter, setFilter] = useState<ActivityFilter>('all');
+  const [chosenFilter, setFilter] = useState<ActivityFilter>('all');
+  const filters = feed.mentionsOnly ? MENTIONS_ONLY_FILTERS : FILTERS;
+  const filter = filters.some((option) => option.id === chosenFilter) ? chosenFilter : 'all';
   const sections = useMemo(
     () => groupActivity(feed.items.filter((item) => matchesFilter(item, filter))),
     [feed.items, filter],
@@ -49,8 +59,20 @@ export default function ActivityPanel({ feed, requests, onOpenRequests }: Props)
     <div>
       {requests.total > 0 && <RequestsSummary requests={requests} onOpen={onOpenRequests} />}
 
+      {feed.mentionsOnly && (
+        <p className="mb-3 text-[13px] text-neutral-500">
+          Solo ves menciones.{' '}
+          <Link
+            to="/settings/notifications"
+            className="text-neutral-300 underline-offset-2 hover:text-white hover:underline"
+          >
+            Cambiar en Ajustes
+          </Link>
+        </p>
+      )}
+
       <div className="-mx-4 mb-2 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-hide md:mx-0 md:px-0">
-        {FILTERS.map((option) => (
+        {filters.map((option) => (
           <button
             key={option.id}
             type="button"
@@ -86,9 +108,11 @@ export default function ActivityPanel({ feed, requests, onOpenRequests }: Props)
             <Bell size={22} strokeWidth={1.6} />
           </span>
           <p className="text-sm text-neutral-400">
-            {filter === 'all'
-              ? 'No hay actividad todavía.'
-              : 'No hay actividad que coincida con tu filtro.'}
+            {filter !== 'all'
+              ? 'No hay actividad que coincida con tu filtro.'
+              : feed.mentionsOnly
+                ? 'Nadie te ha mencionado todavía.'
+                : 'No hay actividad todavía.'}
           </p>
         </div>
       ) : (
@@ -139,6 +163,10 @@ const BADGES: Record<ActivityGroup['type'], { className: string; icon: ReactNode
   follow: {
     className: 'bg-brand-gold text-black',
     icon: <UserPlus size={10} strokeWidth={2.6} />,
+  },
+  mention: {
+    className: 'bg-violet-500 text-white',
+    icon: <AtSign size={10} strokeWidth={2.8} />,
   },
 };
 

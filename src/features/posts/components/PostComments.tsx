@@ -4,6 +4,8 @@ import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/auth';
 import type { PostCommentRead } from '@/features/posts/api';
 import { usePostComments } from '@/features/posts/hooks/usePostComments';
+import { useMentionComposer } from '@/features/posts/hooks/useMentionComposer';
+import { MentionSuggestions, MentionText } from '@/features/posts/components/MentionSuggestions';
 import { LIMITS } from '@/shared/lib/firestore/firestoreContract';
 import { formatRelativeTime } from '@/shared/lib/formatUtils';
 import { useToast } from '@/shared/ui/Toast';
@@ -58,7 +60,9 @@ function CommentRow({ comment, onReport }: { comment: PostCommentRead; onReport:
           <Link to={`/user/${comment.authorId}`} className="mr-1.5 font-semibold text-white">
             {name}
           </Link>
-          <span>{comment.text}</span>
+          <span>
+            <MentionText text={comment.text} />
+          </span>
         </p>
         <div className="mt-1 flex items-center gap-3 text-xs text-neutral-500">
           <span>{formatRelativeTime(comment.createdAt)}</span>
@@ -105,6 +109,12 @@ export default function PostComments({
     submitComment,
   } = usePostComments({ postId, user, initialCount: commentCount, onCommentAdded });
   const editor = useRef<HTMLTextAreaElement>(null);
+  const mentions = useMentionComposer({
+    text: message,
+    setText: setMessage,
+    editor,
+    selfUid: user?.uid,
+  });
   const total = commentTotal ?? comments.length;
 
   useEffect(() => {
@@ -117,7 +127,10 @@ export default function PostComments({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (await submitComment()) showToast('Comentario enviado', 'success');
+    if (await submitComment(mentions.mentions)) {
+      mentions.reset();
+      showToast('Comentario enviado', 'success');
+    }
   };
 
   const isSheet = layout === 'sheet';
@@ -187,17 +200,28 @@ export default function PostComments({
     >
       {isComposerOpen ? (
         <form onSubmit={handleSubmit} className="space-y-2">
-          <textarea
-            ref={editor}
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            rows={3}
-            maxLength={LIMITS.comments.textMaxLength}
-            disabled={!user}
-            aria-label="Tu comentario"
-            className="w-full resize-none rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-white placeholder-neutral-500 transition-colors focus:border-white/25 focus:outline-none disabled:opacity-60"
-            placeholder={user ? 'Escribe tu comentario...' : 'Inicia sesion para comentar'}
-          />
+          <div className="relative">
+            <MentionSuggestions composer={mentions} className="absolute bottom-full left-0 mb-2" />
+            <textarea
+              ref={editor}
+              value={message}
+              onChange={(event) => {
+                setMessage(event.target.value);
+                mentions.track();
+              }}
+              onKeyDown={mentions.onKeyDown}
+              onKeyUp={mentions.track}
+              onClick={mentions.track}
+              onBlur={mentions.close}
+              {...mentions.inputProps}
+              rows={3}
+              maxLength={LIMITS.comments.textMaxLength}
+              disabled={!user}
+              aria-label="Tu comentario"
+              className="w-full resize-none rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-white placeholder-neutral-500 transition-colors focus:border-white/25 focus:outline-none disabled:opacity-60"
+              placeholder={user ? 'Escribe tu comentario...' : 'Inicia sesion para comentar'}
+            />
+          </div>
           <div className="flex items-center justify-between gap-3 text-xs text-neutral-500">
             <button
               type="button"

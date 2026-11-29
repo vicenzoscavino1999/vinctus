@@ -89,7 +89,8 @@ export function usePostComments({ postId, user, initialCount, onCommentAdded }: 
     };
   }, [loadComments]);
 
-  const submitComment = async (): Promise<boolean> => {
+  /** `mentions`: the people picked with "@" (see useMentionComposer). */
+  const submitComment = async (mentions: string[] = []): Promise<boolean> => {
     if (sending.current) return false;
     if (!user) {
       setError('Inicia sesión para comentar.');
@@ -111,6 +112,7 @@ export function usePostComments({ postId, user, initialCount, onCommentAdded }: 
         { displayName: user.displayName || 'Usuario', photoURL: user.photoURL || null },
         text,
         pending.current.id,
+        mentions,
       );
       if (!mounted.current) return false;
       pending.current = null;

@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore';
 import { trackFirestoreRead } from '@/shared/lib/devMetrics';
 import { db } from '@/shared/lib/firebase';
-import { getUserActivity as getUserActivityRaw } from '@/shared/lib/firestore';
+import { getUserActivity as getUserActivityRaw, getUserSettings } from '@/shared/lib/firestore';
 import { COLLECTIONS, SUBCOLLECTIONS } from '@/shared/lib/firestore/firestoreContract';
 import { toAppError } from '@/shared/lib/errors';
 import { withRetry, withTimeout } from '@/shared/lib/firebase-helpers';
@@ -46,32 +46,57 @@ export const getUserActivity = async (
   uid: string,
   pageSize: number = 30,
   lastDoc?: DocumentSnapshot,
+  options: { mentionsOnly?: boolean } = {},
 ): Promise<PaginatedResult<ActivityRead>> => {
   const safeUid = validate(uidSchema, uid, { field: 'uid' });
   const safePageSize = validate(activityPageLimitSchema, safeLimit(pageSize, 30), {
     field: 'pageSize',
   });
   return runRead('notifications.getUserActivity', () =>
-    getUserActivityRaw(safeUid, safePageSize, lastDoc),
+    getUserActivityRaw(safeUid, safePageSize, lastDoc, options),
   );
+};
+
+/** Ajustes > Notificaciones > "Solo menciones"; off when it can't be read. */
+export const getMentionsOnly = async (uid: string): Promise<boolean> => {
+  const safeUid = validate(uidSchema, uid, { field: 'uid' });
+  try {
+    const settings = await withTimeout(getUserSettings(safeUid), READ_TIMEOUT_MS, {
+      operation: 'notifications.getMentionsOnly',
+    });
+    return settings.notifications.mentionsOnly === true;
+  } catch {
+    return false;
+  }
 };
 
 /**
  * Bounded, one-shot badge count across unread activity and pending requests,
- * excluding blocked senders and using only existing Firestore indexes.
+ * excluding blocked senders. With "Solo menciones" only unread mentions count from the
+ * activity; requests always do.
  */
 export const getUnreadNotificationBadgeCount = async (uid: string): Promise<number> => {
   const safeUid = validate(uidSchema, uid, { field: 'uid' });
+  const mentionsOnly = await getMentionsOnly(safeUid);
   return runRead('notifications.getUnreadNotificationBadgeCount', async () => {
+    const notifications = collection(db, COLLECTIONS.notifications);
     const [blockedRes, activityRes, followRes, groupRes, collabRes] = await Promise.allSettled([
       getDocs(collection(db, COLLECTIONS.users, safeUid, SUBCOLLECTIONS.blockedUsers)),
       getDocs(
-        query(
-          collection(db, COLLECTIONS.notifications),
-          where('toUid', '==', safeUid),
-          orderBy('createdAt', 'desc'),
-          limit(20),
-        ),
+        mentionsOnly
+          ? query(
+              notifications,
+              where('toUid', '==', safeUid),
+              where('type', '==', 'mention'),
+              orderBy('createdAt', 'desc'),
+              limit(20),
+            )
+          : query(
+              notifications,
+              where('toUid', '==', safeUid),
+              orderBy('createdAt', 'desc'),
+              limit(20),
+            ),
       ),
       getDocs(
         query(

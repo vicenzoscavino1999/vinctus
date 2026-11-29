@@ -12,6 +12,8 @@ import {
   getStoriesForOwners as getStoriesForOwnersRaw,
   isPostLiked as isPostLikedRaw,
   isPostSaved as isPostSavedRaw,
+  searchUsersByDisplayName,
+  type PublicUserRead,
 } from '@/shared/lib/firestore';
 import { toAppError } from '@/shared/lib/errors';
 import { withRetry, withTimeout } from '@/shared/lib/firebase-helpers';
@@ -183,4 +185,13 @@ export const isPostSaved = async (postId: string, uid: string): Promise<boolean>
   const safePostId = validate(postIdSchema, postId, { field: 'postId' });
   const safeUid = validate(userIdSchema, uid, { field: 'uid' });
   return runRead('posts.isPostSaved', () => isPostSavedRaw(safePostId, safeUid));
+};
+
+export type MentionCandidate = PublicUserRead;
+
+/** People whose name starts with `text`, for the "@" list of the composers. */
+export const searchMentionCandidates = async (text: string): Promise<MentionCandidate[]> => {
+  const query = text.trim().slice(0, 40);
+  if (!query) return [];
+  return runRead('posts.searchMentionCandidates', () => searchUsersByDisplayName(query, 6));
 };

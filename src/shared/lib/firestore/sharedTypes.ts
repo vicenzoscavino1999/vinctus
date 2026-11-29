@@ -24,7 +24,7 @@ export interface UserLikeRead {
   createdAt: Timestamp;
 }
 
-export type ActivityType = 'post_like' | 'post_comment' | 'follow';
+export type ActivityType = 'post_like' | 'post_comment' | 'follow' | 'mention';
 
 export interface ActivityRead {
   id: string;
@@ -36,6 +36,8 @@ export interface ActivityRead {
   postId: string | null;
   postSnippet: string | null;
   commentText: string | null;
+  /** For a mention in a comment, which comment; null when it was in the post itself. */
+  commentId?: string | null;
   createdAt: Date;
   read: boolean;
 }

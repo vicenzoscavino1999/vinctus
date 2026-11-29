@@ -13,7 +13,7 @@
 
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, type DocumentData } from 'firebase-admin/firestore';
 import {
   inferQueuePriority,
   inferQueueSource,
@@ -49,6 +49,8 @@ import {
   reconcileCollectionItemCount,
 } from './collectionCleanup';
 import { reconcileArenaDebateLikeCount } from './arenaCounts';
+import { notifyMentions } from './mentions';
+import { isPublishedPost } from './postReadAccess';
 export {
   readPosts,
   readPostMedia,
@@ -894,7 +896,7 @@ export const onPostLikeDeleted = functions
 export const onPostCommentCreated = functions
   .runWith({ failurePolicy: true })
   .firestore.document(`${COLLECTIONS.posts}/{postId}/${SUBCOLLECTIONS.comments}/{commentId}`)
-  .onCreate(async (_snap, context) => {
+  .onCreate(async (snap, context) => {
     const { postId, commentId } = context.params;
     const eventId = context.eventId;
 
@@ -910,6 +912,32 @@ export const onPostCommentCreated = functions
         error: error instanceof Error ? error.message : String(error),
       });
       throw error;
+    }
+
+    const comment = snap.data() ?? {};
+    if (!Array.isArray(comment.mentions) || comment.mentions.length === 0) return;
+    try {
+      const post = await db.doc(`${COLLECTIONS.posts}/${postId}`).get();
+      if (!post.exists || typeof comment.authorId !== 'string') return;
+      const notified = await notifyMentions(db, {
+        postId,
+        commentId,
+        fromUid: comment.authorId,
+        mentions: comment.mentions,
+        post: post.data() ?? {},
+      });
+      functions.logger.info('Comment mentions notified', {
+        postId,
+        commentId,
+        count: notified.length,
+      });
+    } catch (error) {
+      functions.logger.error('Failed to notify comment mentions', {
+        postId,
+        commentId,
+        eventId,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   });
 
@@ -1166,19 +1194,50 @@ export const onPostCreated = functions
         error: error instanceof Error ? error.message : String(error),
       });
     }
+
+    // Uploads start as 'uploading'; onPostUpdatedCount notifies when they become ready.
+    if (isPublishedPost(data)) await notifyPostMentions(postId, data, eventId);
   });
+
+async function notifyPostMentions(
+  postId: string,
+  data: DocumentData,
+  eventId: string,
+): Promise<void> {
+  if (!Array.isArray(data.mentions) || data.mentions.length === 0) return;
+  if (typeof data.authorId !== 'string') return;
+  try {
+    const notified = await notifyMentions(db, {
+      postId,
+      commentId: null,
+      fromUid: data.authorId,
+      mentions: data.mentions,
+      post: data,
+    });
+    functions.logger.info('Post mentions notified', { postId, count: notified.length });
+  } catch (error) {
+    functions.logger.error('Failed to notify post mentions', {
+      postId,
+      eventId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
 
 /** Reconcile publication status transitions, including successful upload retries. */
 export const onPostUpdatedCount = functions
   .runWith({ failurePolicy: true })
   .firestore.document(`${COLLECTIONS.posts}/{postId}`)
-  .onUpdate(async (change) => {
+  .onUpdate(async (change, context) => {
     const before = change.before.data();
     const after = change.after.data();
     if (before.status === after.status && before.authorId === after.authorId) return;
     const authors = new Set([before.authorId, after.authorId]);
     for (const authorId of authors) {
       if (typeof authorId === 'string' && authorId) await reconcileUserPostCount(db, authorId);
+    }
+    if (!isPublishedPost(before) && isPublishedPost(after)) {
+      await notifyPostMentions(context.params.postId, after, context.eventId);
     }
   });
 
