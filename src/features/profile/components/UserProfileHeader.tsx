@@ -7,6 +7,7 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
+  MessageCircleOff,
   MoreHorizontal,
   UserCheck,
   UserPlus,
@@ -23,6 +24,8 @@ type Props = {
   actions?: ReactNode;
   /** A request from this person to follow you, above the buttons. */
   request?: ReactNode;
+  /** "En línea" / "Activo hace 5 min" under the name, when they share it. */
+  status?: ReactNode;
 };
 
 /**
@@ -37,6 +40,7 @@ export default function UserProfileHeader({
   bio,
   actions,
   request,
+  status,
 }: Props) {
   const initial = displayName.trim().charAt(0).toUpperCase() || '?';
   return (
@@ -69,6 +73,7 @@ export default function UserProfileHeader({
               )}
             </p>
           )}
+          {status && <div className="mt-1 text-xs text-neutral-400">{status}</div>}
         </div>
       </div>
 
@@ -169,6 +174,16 @@ export function MessageButton({ busy, onClick }: { busy: boolean; onClick: () =>
       <MessageCircle size={16} />
       Mensaje
     </button>
+  );
+}
+
+/** In place of Mensaje when they only accept new messages from people they follow. */
+export function MessagesClosedNotice() {
+  return (
+    <span className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-white/[0.06] px-4 py-2.5 text-sm text-neutral-500 sm:flex-none">
+      <MessageCircleOff size={16} className="shrink-0" />
+      No recibe mensajes nuevos
+    </span>
   );
 }
 

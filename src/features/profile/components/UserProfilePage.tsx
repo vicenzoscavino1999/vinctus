@@ -11,9 +11,11 @@ import UserProfileHeader, {
   FollowButton,
   IncomingRequestNotice,
   MessageButton,
+  MessagesClosedNotice,
   ProfileOptionsMenu,
 } from '@/features/profile/components/UserProfileHeader';
 import { useUserProfile } from '@/features/profile/hooks/useUserProfile';
+import PresenceLabel from '@/features/presence/components/PresenceLabel';
 import { profileSectionTitle } from '@/features/profile/model/profileStyles';
 
 const count = (value: unknown) => (typeof value === 'number' ? value : 0);
@@ -152,9 +154,12 @@ const UserProfilePage = () => {
         onUnfollow={() => void person.unfollow()}
         onCancelRequest={() => void person.cancelRequest()}
       />
-      {person.canMessage && (
-        <MessageButton busy={person.actionLoading} onClick={() => void person.sendMessage()} />
-      )}
+      {person.canMessage &&
+        (person.messagesClosed ? (
+          <MessagesClosedNotice />
+        ) : (
+          <MessageButton busy={person.actionLoading} onClick={() => void person.sendMessage()} />
+        ))}
       <ProfileOptionsMenu
         busy={person.actionLoading}
         onBlock={() => setIsBlocking(true)}
@@ -189,6 +194,7 @@ const UserProfilePage = () => {
         location={profile.location ?? null}
         bio={profile.bio ?? null}
         actions={actions}
+        status={showActions && !person.blockedByMe ? <PresenceLabel uid={userId} /> : null}
         request={
           showActions && !person.blockedByMe && person.hasIncomingRequest ? (
             <IncomingRequestNotice

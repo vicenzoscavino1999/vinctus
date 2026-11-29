@@ -17,6 +17,6 @@ struct SamplePostCommentsRepo: PostCommentsRepo {
     return PostCommentsPage(items: Array(items.prefix(limit)), isFromCache: false)
   }
 
-  func addComment(postID: String, text: String, commentID: String) async throws {}
+  func addComment(postID: String, text: String, commentID: String, mentions: [String]) async throws {}
 }
 #endif

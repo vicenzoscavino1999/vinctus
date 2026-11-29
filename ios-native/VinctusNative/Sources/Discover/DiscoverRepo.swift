@@ -193,7 +193,7 @@ final class FirebaseDiscoverRepo: DiscoverRepo {
 
     let query = db.collection(FirestoreCollections.usersPublic)
       .order(by: "updatedAt", descending: true)
-      .limit(to: pageSize + 1)
+      .limit(to: Self.fetchSize(pageSize))
 
     do {
       let snapshot = try await query.getDocuments()
@@ -218,7 +218,7 @@ final class FirebaseDiscoverRepo: DiscoverRepo {
       .order(by: "displayNameLowercase")
       .start(at: [normalized])
       .end(at: ["\(normalized)\u{f8ff}"])
-      .limit(to: pageSize + 1)
+      .limit(to: Self.fetchSize(pageSize))
 
     do {
       let snapshot = try await query.getDocuments()
@@ -446,6 +446,17 @@ final class FirebaseDiscoverRepo: DiscoverRepo {
     }
   }
 
+  /// People who turned off "Aparecer en Buscar y en sugerencias" (`showInSearch == false` in
+  /// users_public) are skipped, like on the web. Missing means listed.
+  static func isListedInSearch(_ data: [String: Any]) -> Bool {
+    (data["showInSearch"] as? Bool) != false
+  }
+
+  /// Extra rows so the list still fills up after skipping unlisted people and yourself.
+  static func fetchSize(_ pageSize: Int) -> Int {
+    min(60, pageSize * 2 + 1)
+  }
+
   private func mapUsers(
     from snapshot: QuerySnapshot,
     excluding uid: String?,
@@ -456,6 +467,7 @@ final class FirebaseDiscoverRepo: DiscoverRepo {
       if let excludedUID, doc.documentID == excludedUID { return nil }
 
       let data = doc.data()
+      guard Self.isListedInSearch(data) else { return nil }
       let displayName = FirestoreValue.string(data["displayName"])
         ?? FirestoreValue.string(data["username"])
         ?? "Usuario"

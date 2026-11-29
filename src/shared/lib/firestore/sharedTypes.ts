@@ -24,7 +24,7 @@ export interface UserLikeRead {
   createdAt: Timestamp;
 }
 
-export type ActivityType = 'post_like' | 'post_comment' | 'follow';
+export type ActivityType = 'post_like' | 'post_comment' | 'follow' | 'mention';
 
 export interface ActivityRead {
   id: string;
@@ -36,6 +36,8 @@ export interface ActivityRead {
   postId: string | null;
   postSnippet: string | null;
   commentText: string | null;
+  /** For a mention in a comment, which comment; null when it was in the post itself. */
+  commentId?: string | null;
   createdAt: Date;
   read: boolean;
 }
@@ -67,6 +69,8 @@ export interface UserProfileRead {
   karmaGlobal?: number;
   karmaByInterest?: Record<string, number>;
   accountVisibility: AccountVisibility;
+  /** "Permitir mensajes directos". Missing means allowed. */
+  allowDirectMessages?: boolean;
   followersCount: number;
   followingCount: number;
   postsCount: number;
@@ -96,7 +100,8 @@ export interface PrivacySettings {
   allowDirectMessages: boolean;
   showOnlineStatus: boolean;
   showLastActive: boolean;
-  allowFriendRequests: boolean;
+  /** "Aparecer en Buscar y en sugerencias". Mirrored to users_public. */
+  showInSearch: boolean;
   blockedUsers: string[];
 }
 
@@ -163,7 +168,7 @@ export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
   allowDirectMessages: true,
   showOnlineStatus: true,
   showLastActive: true,
-  allowFriendRequests: true,
+  showInSearch: true,
   blockedUsers: [],
 };
 

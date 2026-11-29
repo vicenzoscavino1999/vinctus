@@ -3,6 +3,9 @@ import Foundation
 
 final class FakeChatRepo: ChatRepo {
   var sentTexts: [String] = []
+  /// What `canOpenDirectConversation` answers; `openDirectConversation` throws
+  /// `.directMessagesClosed` when false.
+  var acceptsNewMessages = true
   var failsToSend = false
   var sendHandler: (() async throws -> Void)?
   var conversationsChanged: (([ChatConversation]) -> Void)?
@@ -70,7 +73,12 @@ final class FakeChatRepo: ChatRepo {
 
   func openDirectConversation(with otherUserID: String) async throws -> String {
     if failsToOpen { throw FakeError() }
+    if !acceptsNewMessages { throw ChatRepoError.directMessagesClosed }
     return "dm_\(otherUserID)"
+  }
+
+  func canOpenDirectConversation(with otherUserID: String) async -> Bool {
+    acceptsNewMessages
   }
 
   func openGroupConversation(groupID: String) async throws -> String {

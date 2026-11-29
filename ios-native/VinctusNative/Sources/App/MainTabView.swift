@@ -12,6 +12,8 @@ struct MainTabView: View {
   private let aiRepo = AppRepos.ai()
   private let chatRepo = AppRepos.chat()
   @StateObject private var blockedUsers = BlockedUsersStore(repo: AppRepos.moderation())
+  /// "En línea" / "Activo hace…" for others, following Ajustes > Privacidad.
+  @StateObject private var presence = PresenceHeartbeat()
 
   /// Screenshot builds open a tab with `-VinctusTab <name>`.
   @State private var selectedTab = AppRepos.demoArgument("-VinctusTab") ?? "discover"
@@ -79,6 +81,20 @@ struct MainTabView: View {
     .task(id: authVM.currentUserID) {
       await blockedUsers.refresh(for: authVM.currentUserID)
     }
+    // Only the background counts as away: pulling down Control Center (inactive) doesn't.
+    .onChange(of: PresenceMoment(userID: authVM.currentUserID, isAway: scenePhase == .background), initial: true) {
+      _, moment in
+      if let userID = moment.userID, !moment.isAway {
+        presence.resume(for: userID)
+      } else {
+        presence.pause(signedOut: moment.userID == nil)
+      }
+    }
+  }
+
+  private struct PresenceMoment: Equatable {
+    let userID: String?
+    let isAway: Bool
   }
 
   /// One tab's screens. Each tab is hosted by its own UIKit controller, which does not inherit

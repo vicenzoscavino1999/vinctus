@@ -26,6 +26,7 @@ import { publishPostReaction } from '@/features/posts/model/postEngagementEvents
 import {
   authorSnapshotSchema,
   commentTextSchema,
+  mentionsSchema,
   createPostCommentReportInputSchema,
   createPostReportInputSchema,
   createStoryReportInputSchema,
@@ -102,6 +103,7 @@ export const addPostComment = async (
   authorSnapshot: { displayName: string; photoURL: string | null },
   text: string,
   commentId?: string,
+  mentions: string[] = [],
 ): Promise<string> => {
   const safePostId = validate(postIdSchema, postId, { field: 'postId' });
   const safeAuthorId = validate(userIdSchema, authorId, { field: 'authorId' });
@@ -114,8 +116,17 @@ export const addPostComment = async (
     field: 'commentId',
   });
 
+  const safeMentions = validate(mentionsSchema, mentions, { field: 'mentions' });
+
   return runWrite('posts.addPostComment', () =>
-    addPostCommentRaw(safePostId, safeAuthorId, safeAuthorSnapshot, safeText, safeCommentId),
+    addPostCommentRaw(
+      safePostId,
+      safeAuthorId,
+      safeAuthorSnapshot,
+      safeText,
+      safeCommentId,
+      safeMentions,
+    ),
   );
 };
 

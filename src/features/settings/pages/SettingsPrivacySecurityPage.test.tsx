@@ -37,7 +37,7 @@ vi.mock('@/features/settings/api', () => ({
     allowDirectMessages: true,
     showOnlineStatus: true,
     showLastActive: true,
-    allowFriendRequests: true,
+    showInSearch: true,
     blockedUsers: [],
   },
   getUserSettings: (...args: unknown[]) => mockGetUserSettings(...args),
@@ -59,7 +59,7 @@ describe('SettingsPrivacySecurityPage', () => {
         allowDirectMessages: true,
         showOnlineStatus: true,
         showLastActive: true,
-        allowFriendRequests: true,
+        showInSearch: true,
         blockedUsers: [],
       },
       notifications: {
@@ -97,6 +97,40 @@ describe('SettingsPrivacySecurityPage', () => {
     await waitFor(() =>
       expect(screen.getByRole('switch', { name: /Cuenta privada/i })).toBeInTheDocument(),
     );
+  });
+
+  it('saves "Aparecer en Buscar y en sugerencias" and no longer offers friend requests', async () => {
+    render(
+      <MemoryRouter>
+        <SettingsPrivacySecurityPage />
+      </MemoryRouter>,
+    );
+
+    const searchSwitch = await screen.findByRole('switch', {
+      name: /Aparecer en Buscar y en sugerencias/i,
+    });
+    expect(searchSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByText(/solicitudes de amistad/i)).not.toBeInTheDocument();
+
+    fireEvent.click(searchSwitch);
+    await waitFor(() =>
+      expect(mockUpdatePrivacySettings).toHaveBeenCalledWith(
+        'user_a',
+        expect.objectContaining({ showInSearch: false, allowDirectMessages: true }),
+      ),
+    );
+    expect(searchSwitch).toHaveAttribute('aria-checked', 'false');
+
+    const dmSwitch = screen.getByRole('switch', { name: /Permitir mensajes directos/i });
+    await waitFor(() => expect(dmSwitch).not.toBeDisabled());
+    fireEvent.click(dmSwitch);
+    await waitFor(() =>
+      expect(mockUpdatePrivacySettings).toHaveBeenLastCalledWith(
+        'user_a',
+        expect.objectContaining({ showInSearch: false, allowDirectMessages: false }),
+      ),
+    );
+    expect(screen.getByText('Solo pueden escribirte las personas que sigues')).toBeInTheDocument();
   });
 
   it('lists blocked users, unblocks them, and confirms before revoking other sessions', async () => {

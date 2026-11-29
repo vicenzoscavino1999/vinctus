@@ -790,6 +790,11 @@ async function executeAccountDeletion(uid: string): Promise<DeletionStats> {
     }
   });
 
+  // "En línea" / "Última vez activo" (presence/{uid}); deleting a missing doc is a no-op.
+  await db.collection(COLLECTIONS.presence).doc(uid).delete();
+  // The devices that got their push alerts.
+  await deleteTopLevelByField(COLLECTIONS.pushTokens, 'uid', uid);
+
   const adminRef = db.collection(COLLECTIONS.appAdmins).doc(uid);
   const adminSnap = await adminRef.get();
   if (adminSnap.exists) {

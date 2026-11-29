@@ -27,6 +27,24 @@ const activity = (overrides: Partial<ActivityRead>): ActivityRead => ({
   ...overrides,
 });
 
+describe('mentions', () => {
+  it('says where the mention was and keeps one row per mention', () => {
+    const sections = groupActivity(
+      [
+        activity({ id: 'm-post', type: 'mention', commentId: null }),
+        activity({ id: 'm-comment', type: 'mention', commentId: 'c1', createdAt: daysAgo(0, 2) }),
+      ],
+      NOW,
+    );
+    expect(sections[0].groups.map(activitySentence)).toEqual([
+      'Ana te mencionó en una publicación',
+      'Ana te mencionó en un comentario',
+    ]);
+    expect(matchesFilter(activity({ type: 'mention' }), 'mention')).toBe(true);
+    expect(matchesFilter(activity({ type: 'post_like' }), 'mention')).toBe(false);
+  });
+});
+
 describe('groupActivity', () => {
   it('folds repeated follows from one person into one row at the newest one', () => {
     const sections = groupActivity(

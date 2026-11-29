@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_CHECK_SITE_KEY?: string;
   readonly VITE_FIREBASE_APP_CHECK_DEBUG_TOKEN?: string;
   readonly VITE_FIREBASE_APP_CHECK_TOKEN_AUTO_REFRESH?: string;
+  /** Public web push key (Cloud Messaging > Web Push certificates); see features/push/api. */
+  readonly VITE_FIREBASE_VAPID_KEY?: string;
   readonly VITE_ENABLE_APPLE_SIGN_IN?: string;
   readonly VITE_CORS_PROXY?: string;
   readonly VITE_MUSIC_COUNTRY?: string;

@@ -22,6 +22,7 @@ import { getPost, type PostRead } from '@/features/posts/api';
 import { formatRelativeTime } from '@/shared/lib/formatUtils';
 import { usePostEngagement } from '@/features/posts/hooks/usePostEngagement';
 import { reactionLabel } from '@/features/posts/model/PostEngagementSession';
+import { MentionText } from '@/features/posts/components/MentionSuggestions';
 
 const postUrl = (postId: string) => `${window.location.origin}/post/${postId}`;
 
@@ -235,7 +236,7 @@ const PostDetailSession = () => {
             hasMedia ? 'text-[15px]' : 'text-[17px]'
           }`}
         >
-          {paragraph}
+          <MentionText text={paragraph} />
         </p>
       ))}
     </div>

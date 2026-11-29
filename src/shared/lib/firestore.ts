@@ -31,3 +31,5 @@ export * from './firestore/profile';
 export * from './firestore/events';
 export * from './firestore/groups';
 export * from './firestore/messaging';
+export * from './firestore/presence';
+export * from './firestore/pushTokens';

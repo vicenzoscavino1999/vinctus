@@ -28,6 +28,7 @@ import { deleteField, doc, getDoc, setDoc, serverTimestamp, updateDoc } from 'fi
 import { appleProvider, auth, googleProvider, db } from '@/shared/lib/firebase';
 import { trackAppCall, trackFirestoreRead, trackFirestoreWrite } from '@/shared/lib/devMetrics';
 import { COLLECTIONS } from '@/shared/lib/firestore/firestoreContract';
+import { disablePushOnThisDevice } from '@/features/push/api';
 
 // Types
 interface AuthUser {
@@ -61,6 +62,8 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 const REDIRECT_PENDING_KEY = 'vinctus_auth_redirect_pending';
 const APPLE_SIGN_IN_ENABLED = import.meta.env.VITE_ENABLE_APPLE_SIGN_IN === 'true';
+/** Signing out waits at most this long for this browser to stop its push alerts. */
+const PUSH_SIGN_OUT_WAIT_MS = 3000;
 
 type RedirectProvider = 'google' | 'apple';
 
@@ -143,7 +146,7 @@ const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
       allowDirectMessages: true,
       showOnlineStatus: true,
       showLastActive: true,
-      allowFriendRequests: true,
+      showInSearch: true,
       blockedUsers: [],
     };
     const defaultNotifications = {
@@ -155,6 +158,9 @@ const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
     };
 
     let accountVisibility: 'public' | 'private' = 'public';
+    // Mirrored to users_public at every sign-in so other people see the current choice.
+    let allowDirectMessages = true;
+    let showInSearch = true;
     let resolvedDisplayName: string | null = displayName;
     let resolvedDisplayNameLowercase: string | null = displayNameLowercase;
     let resolvedPhotoURL: string | null = photoURL;
@@ -189,7 +195,11 @@ const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
         email?: string | null;
         phoneNumber?: string | null;
         settings?: {
-          privacy?: { accountVisibility?: string };
+          privacy?: {
+            accountVisibility?: string;
+            allowDirectMessages?: unknown;
+            showInSearch?: unknown;
+          };
           notifications?: Record<string, unknown>;
         };
       };
@@ -234,6 +244,10 @@ const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
 
       accountVisibility =
         data.settings?.privacy?.accountVisibility === 'private' ? 'private' : 'public';
+      if (!updates['settings.privacy']) {
+        allowDirectMessages = data.settings?.privacy?.allowDirectMessages !== false;
+        showInSearch = data.settings?.privacy?.showInSearch !== false;
+      }
 
       if (Object.keys(updates).length > 0) {
         updates.updatedAt = serverTimestamp();
@@ -258,6 +272,8 @@ const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
       displayNameLowercase: resolvedDisplayNameLowercase,
       photoURL: resolvedPhotoURL,
       accountVisibility,
+      allowDirectMessages,
+      showInSearch,
       updatedAt: serverTimestamp(),
     };
 
@@ -618,6 +634,11 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     setError(null);
     try {
       trackAppCall('auth.signOut');
+      // While still signed in: this browser stops getting the account's push alerts.
+      await Promise.race([
+        disablePushOnThisDevice().catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, PUSH_SIGN_OUT_WAIT_MS)),
+      ]);
       await firebaseSignOut(auth);
       resetPhoneAuth();
     } catch (err) {

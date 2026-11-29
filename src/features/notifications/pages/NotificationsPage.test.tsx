@@ -31,6 +31,7 @@ const profileApiMock = vi.hoisted(() => ({
 }));
 const notificationsApiMock = vi.hoisted(() => ({
   getUserActivity: vi.fn(),
+  getMentionsOnly: vi.fn(async () => false),
   markNotificationRead: vi.fn(),
   markAllNotificationsRead: vi.fn(),
   deleteNotification: vi.fn(),

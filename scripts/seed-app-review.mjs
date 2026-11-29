@@ -83,7 +83,7 @@ const defaultPrivacy = {
   allowDirectMessages: true,
   showOnlineStatus: true,
   showLastActive: true,
-  allowFriendRequests: true,
+  showInSearch: true,
   blockedUsers: [],
 };
 

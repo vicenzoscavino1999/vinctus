@@ -1,4 +1,6 @@
 import SwiftUI
+import FirebaseAuth
+import FirebaseCore
 
 /// A post in full with its comments under it, like the web's post page (`/post/:id`): who and
 /// where, the photos (a carousel when there are several), videos and files, the actions, the
@@ -9,6 +11,7 @@ struct PostDetailView: View {
   private let onCommentCountChange: ((Int) -> Void)?
   @StateObject private var vm: PostDetailViewModel
   @EnvironmentObject private var blockedUsers: BlockedUsersStore
+  @StateObject private var mentions = MentionSuggestionsModel()
   @Environment(\.dismiss) private var dismiss
   @State private var isComposing = false
   @State private var openedProfileID: String?
@@ -140,7 +143,7 @@ struct PostDetailView: View {
           .foregroundStyle(VinctusTokens.Color.textPrimary)
       }
       if !item.text.isEmpty {
-        Text(item.text)
+        Text(Mentions.attributed(item.text))
           .font(hasPhotos ? .subheadline : .body)
           .foregroundStyle(VinctusTokens.Color.textPrimary)
           .multilineTextAlignment(.leading)
@@ -268,8 +271,10 @@ struct PostDetailView: View {
             .frame(minHeight: 88)
             .padding(.horizontal, 7)
             .padding(.vertical, 4)
-            .onChange(of: vm.draftComment) { _, _ in
+            .onChange(of: vm.draftComment) { _, text in
               vm.clearFeedbackIfNeeded()
+              if text.isEmpty { mentions.reset() }
+              mentions.update(text: text, selfUID: FirebaseApp.app() != nil ? Auth.auth().currentUser?.uid : nil)
             }
         }
         .background(VinctusTokens.Color.surface)
@@ -281,6 +286,11 @@ struct PostDetailView: View {
               lineWidth: 1
             )
         )
+
+        MentionSuggestionsList(model: mentions) { user in
+          vm.draftComment = mentions.pick(user, in: vm.draftComment)
+          vm.mentionPicks = mentions.picks
+        }
 
         HStack(spacing: 12) {
           Button("Ocultar") {
@@ -376,7 +386,7 @@ private struct CommentRow: View {
       .accessibilityLabel("Perfil de \(comment.authorName)")
 
       VStack(alignment: .leading, spacing: 4) {
-        (Text(comment.authorName).fontWeight(.semibold) + Text("  \(comment.text)"))
+        (Text(comment.authorName).fontWeight(.semibold) + Text("  ") + Text(Mentions.attributed(comment.text)))
           .font(.subheadline)
           .foregroundStyle(VinctusTokens.Color.textPrimary)
           .multilineTextAlignment(.leading)

@@ -86,6 +86,19 @@ protocol NotificationsRepo {
   func fetchPost(id: String) async throws -> FeedItem?
   /// Unread activity plus pending requests, without blocked senders, like the web's bell.
   func badgeCount() async throws -> Int
+  /// Ajustes > Notificaciones > "Solo menciones" (saved by the web; off when unreadable).
+  func fetchMentionsOnly() async -> Bool
+  /// Only the "mention" notifications, for "Solo menciones".
+  func fetchMentions(limit: Int, after cursor: NotificationsCursor?) async throws -> ActivityPage
+}
+
+extension NotificationsRepo {
+  func fetchMentionsOnly() async -> Bool { false }
+
+  func fetchMentions(limit: Int, after cursor: NotificationsCursor?) async throws -> ActivityPage {
+    let page = try await fetchActivity(limit: limit, after: cursor)
+    return ActivityPage(items: page.items.filter { $0.kind == .mention }, cursor: page.cursor, hasMore: page.hasMore)
+  }
 }
 
 final class FirebaseNotificationsRepo: NotificationsRepo {
@@ -99,10 +112,30 @@ final class FirebaseNotificationsRepo: NotificationsRepo {
 
   /// Mirrors `getUserActivity` in `src/shared/lib/firestore/postEngagement.ts`.
   func fetchActivity(limit: Int, after cursor: NotificationsCursor?) async throws -> ActivityPage {
+    try await fetchPage(limit: limit, after: cursor, mentionsOnly: false)
+  }
+
+  func fetchMentions(limit: Int, after cursor: NotificationsCursor?) async throws -> ActivityPage {
+    try await fetchPage(limit: limit, after: cursor, mentionsOnly: true)
+  }
+
+  func fetchMentionsOnly() async -> Bool {
+    guard let session = try? context() else { return false }
+    let (db, uid) = session
+    let data = try? await db.collection(FirestoreCollections.users).document(uid).getDocument().data()
+    let notifications = (data?["settings"] as? [String: Any])?["notifications"] as? [String: Any]
+    return notifications?["mentionsOnly"] as? Bool == true
+  }
+
+  private func fetchPage(limit: Int, after cursor: NotificationsCursor?, mentionsOnly: Bool) async throws -> ActivityPage {
     let (db, uid) = try context()
     let pageSize = max(1, min(50, limit))
     var query = db.collection(FirestoreCollections.notifications)
       .whereField("toUid", isEqualTo: uid)
+    if mentionsOnly {
+      query = query.whereField("type", isEqualTo: ActivityKind.mention.rawValue)
+    }
+    query = query
       .order(by: "createdAt", descending: true)
       .limit(to: pageSize + 1)
     if let last = cursor?.lastDocument {
@@ -265,13 +298,18 @@ final class FirebaseNotificationsRepo: NotificationsRepo {
   /// Mirrors `getUnreadNotificationBadgeCount` in `src/features/notifications/api/queries.ts`.
   func badgeCount() async throws -> Int {
     let (db, uid) = try context()
+    // With "Solo menciones" only unread mentions count from the activity; requests always do.
+    var activityQuery = db.collection(FirestoreCollections.notifications)
+      .whereField("toUid", isEqualTo: uid)
+    if await fetchMentionsOnly() {
+      activityQuery = activityQuery.whereField("type", isEqualTo: ActivityKind.mention.rawValue)
+    }
     async let blockedSnapshot = db.collection(FirestoreCollections.users).document(uid)
       .collection(FirestoreSubcollections.blockedUsers).getDocuments()
-    async let activitySnapshot = db.collection(FirestoreCollections.notifications)
-      .whereField("toUid", isEqualTo: uid)
+    let newestActivity = activityQuery
       .order(by: "createdAt", descending: true)
       .limit(to: 20)
-      .getDocuments()
+    async let activitySnapshot = newestActivity.getDocuments()
     let requestCollections = [
       FirestoreCollections.followRequests,
       FirestoreCollections.groupRequests,

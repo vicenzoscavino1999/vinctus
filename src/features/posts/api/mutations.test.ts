@@ -76,6 +76,7 @@ describe('posts api mutations', () => {
       { displayName: 'Alice', photoURL: null },
       'hello world',
       'comment_generated',
+      [],
     );
   });
 

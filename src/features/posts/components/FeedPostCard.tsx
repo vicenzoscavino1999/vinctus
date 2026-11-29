@@ -8,6 +8,7 @@ import { reactionLabel } from '@/features/posts/model/PostEngagementSession';
 import PostAuthorRow from '@/features/posts/components/PostAuthorRow';
 import { PostImage } from '@/features/posts/components/ProtectedPostMedia';
 import type { PostSummary } from '@/features/posts/model/postSummary';
+import { MentionText } from '@/features/posts/components/MentionSuggestions';
 
 type Props = {
   summary: PostSummary;
@@ -208,7 +209,7 @@ export default function FeedPostCard({
         <button type="button" onClick={onOpen} className="block w-full px-4 pb-1 text-left">
           {title && <h3 className="mb-2 font-serif text-2xl leading-snug text-white">{title}</h3>}
           <p className="line-clamp-6 whitespace-pre-line text-[17px] leading-relaxed text-neutral-100">
-            {text || 'Publicación de la comunidad'}
+            {text ? <MentionText text={text} /> : 'Publicación de la comunidad'}
           </p>
         </button>
       )}
@@ -280,7 +281,7 @@ export default function FeedPostCard({
             {text && (
               <p ref={caption} className={`whitespace-pre-line ${expanded ? '' : 'line-clamp-2'}`}>
                 <span className="mr-1.5 font-semibold text-white">{summary.authorName}</span>
-                {text}
+                <MentionText text={text} />
               </p>
             )}
             {!expanded && captionClipped && (

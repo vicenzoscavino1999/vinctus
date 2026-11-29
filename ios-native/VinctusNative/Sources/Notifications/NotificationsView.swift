@@ -130,7 +130,8 @@ struct NotificationsView: View {
   // MARK: Activity
 
   private var activityFilterOptions: [(ActivityFilter, String, Int?)] {
-    ActivityFilter.allCases.map { filter -> (ActivityFilter, String, Int?) in (filter, filter.title, nil) }
+    let filters = vm.mentionsOnly ? ActivityFilter.mentionsOnlyCases : ActivityFilter.allCases
+    return filters.map { filter -> (ActivityFilter, String, Int?) in (filter, filter.title, nil) }
   }
 
   private var requestFilterOptions: [(IncomingRequest.Kind?, String, Int?)] {
@@ -157,6 +158,12 @@ struct NotificationsView: View {
     }
 
     Section {
+      if vm.mentionsOnly {
+        // Set on the web or in Ajustes; follow and group requests still arrive.
+        Text("Solo ves menciones. Puedes cambiarlo en Ajustes > Notificaciones.")
+          .font(.footnote)
+          .foregroundStyle(VinctusTokens.Color.textMuted)
+      }
       FilterChips(options: activityFilterOptions, selection: vm.filter) { vm.filter = $0 }
     }
     .listRowSeparator(.hidden)
@@ -182,7 +189,9 @@ struct NotificationsView: View {
       Section {
         EmptyNotice(
           icon: "bell",
-          text: vm.filter == .all ? "No hay actividad todavía." : "No hay actividad que coincida con tu filtro."
+          text: vm.filter != .all
+            ? "No hay actividad que coincida con tu filtro."
+            : vm.mentionsOnly ? "Nadie te ha mencionado todavía." : "No hay actividad todavía."
         ) { EmptyView() }
       }
       .listRowSeparator(.hidden)
@@ -395,6 +404,7 @@ private struct ActivityRowView: View {
     case .like: return ("heart.fill", SwiftUI.Color(red: 0.96, green: 0.25, blue: 0.37), .white)
     case .comment: return ("bubble.left.fill", SwiftUI.Color(red: 0.05, green: 0.65, blue: 0.91), .white)
     case .follow: return ("person.fill.badge.plus", VinctusTokens.Color.accent, .black)
+    case .mention: return ("at", SwiftUI.Color(red: 0.55, green: 0.36, blue: 0.96), .white)
     }
   }
 
@@ -415,7 +425,7 @@ private struct ActivityRowView: View {
     switch group.kind {
     case .comment: return group.latest.commentText.map { "“\($0)”" }
     case .like: return group.latest.postSnippet
-    case .follow: return nil
+    case .follow, .mention: return nil
     }
   }
 

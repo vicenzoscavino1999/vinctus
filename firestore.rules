@@ -224,6 +224,50 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
+    // presence/{uid}: "Mostrar en línea" and "Mostrar última vez activo". The owner rewrites the
+    // whole document; with both choices off it holds no time. Blocked people can't read it, and
+    // for a private account only people who follow each other in some direction can.
+    function isValidPresenceWrite() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['lastActiveAt', 'showOnline', 'showLastActive', 'updatedAt'])
+        && data.keys().hasAll(['lastActiveAt', 'showOnline', 'showLastActive', 'updatedAt'])
+        && data.showOnline is bool
+        && data.showLastActive is bool
+        && (data.lastActiveAt == null
+          || (data.lastActiveAt == request.time && (data.showOnline || data.showLastActive)))
+        && data.updatedAt == request.time;
+    }
+
+    match /presence/{uid} {
+      allow read: if isAuthenticated()
+        && (request.auth.uid == uid
+          || (!isConversationBlocked(request.auth.uid, uid)
+            && (isAccountPublic(uid)
+              || isFollower(request.auth.uid, uid)
+              || isFollower(uid, request.auth.uid))));
+      allow create, update: if isOwner(uid) && isValidPresenceWrite();
+      allow delete: if isOwner(uid);
+    }
+
+    // push_tokens/{token}: a device that receives push alerts (the id is its FCM token). Only
+    // the device knows its token, so whoever signs in on it may claim it: that keeps alerts
+    // for the person using the device now. The Cloud Functions read these to send.
+    match /push_tokens/{token} {
+      allow get: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow list: if false;
+      allow create, update: if isAuthenticated() && isValidPushTokenWrite(token);
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    function isValidPushTokenWrite(token) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['uid', 'token', 'platform', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.token == token
+        && data.platform in ['web', 'ios']
+        && data.updatedAt == request.time;
+    }
+
     function isValidFriendRequestCreate() {
       let data = request.resource.data;
       return data.keys().hasOnly([
@@ -1351,11 +1395,18 @@ service cloud.firestore {
         && (media.size() <= 9 || isValidMediaItem(media[9], postId));
     }
     
+    // People mentioned in a post or comment (a Cloud Function notifies them): at most 10 ids.
+    function isValidMentions(data) {
+      return !data.keys().hasAny(['mentions'])
+        || (data.mentions is list && data.mentions.size() <= 10);
+    }
+
     // Validate post structure on create
     function isValidPostCreate(postId) {
       let data = request.resource.data;
-      return data.keys().hasOnly(['authorId', 'authorName', 'authorUsername', 'authorPhoto', 'title', 'content', 'media', 'groupId', 'categoryId', 'likeCount', 'commentCount', 'createdAt', 'updatedAt'])
+      return data.keys().hasOnly(['authorId', 'authorName', 'authorUsername', 'authorPhoto', 'title', 'content', 'media', 'groupId', 'categoryId', 'likeCount', 'commentCount', 'createdAt', 'updatedAt', 'mentions'])
         && isValidAuthorInfo()
+        && isValidMentions(data)
         && (!data.keys().hasAny(['title']) || data.title == null || (data.title is string && data.title.size() > 0 && data.title.size() <= 120))
         && data.content is string
         && data.content.size() <= 5000
@@ -1377,10 +1428,12 @@ service cloud.firestore {
       let data = request.resource.data;
       return data.keys().hasOnly([
           'postId', 'authorId', 'authorSnapshot', 'title', 'text', 'media', 'status', 'createdAt', 'updatedAt',
-          'content', 'authorName', 'authorUsername', 'authorPhoto', 'groupId', 'categoryId', 'likeCount', 'commentCount'
+          'content', 'authorName', 'authorUsername', 'authorPhoto', 'groupId', 'categoryId', 'likeCount', 'commentCount',
+          'mentions'
         ])
         && data.postId == postId
         && isValidAuthorSnapshot()
+        && isValidMentions(data)
         && (!data.keys().hasAny(['title']) || data.title == null || (data.title is string && data.title.size() > 0 && data.title.size() <= 120))
         && data.text is string
         && data.text.size() <= 5000
@@ -1428,9 +1481,10 @@ service cloud.firestore {
     // Validate comment create
     function isValidPostCommentCreate(postId) {
       let data = request.resource.data;
-      return data.keys().hasOnly(['postId', 'authorId', 'authorSnapshot', 'text', 'createdAt'])
+      return data.keys().hasOnly(['postId', 'authorId', 'authorSnapshot', 'text', 'createdAt', 'mentions'])
         && data.postId == postId
         && isValidAuthorSnapshot()
+        && isValidMentions(data)
         && data.text is string
         && data.text.size() > 0
         && data.text.size() <= 1000
@@ -1848,6 +1902,17 @@ service cloud.firestore {
         );
     }
 
+    // "Permitir mensajes directos" off (mirrored to users_public): only people the
+    // target follows (or friends) can start a new chat. Existing chats are not affected.
+    function acceptsNewDirectMessagesFrom(targetUid, initiatorUid) {
+      let publicDoc = get(/databases/$(database)/documents/users_public/$(targetUid));
+      return publicDoc == null
+        || publicDoc.data == null
+        || publicDoc.data.get('allowDirectMessages', true) != false
+        || isFollower(targetUid, initiatorUid)
+        || isFriendByIndex(targetUid, initiatorUid);
+    }
+
     function isValidDirectConversationCreate(conversationId) {
       let data = request.resource.data;
       let memberIds = data.memberIds;
@@ -1869,7 +1934,11 @@ service cloud.firestore {
         && data.lastMessage == null
         && data.createdAt == request.time
         && data.updatedAt == request.time
-        && canStartDirectConversation(firstUid, secondUid);
+        && canStartDirectConversation(firstUid, secondUid)
+        && acceptsNewDirectMessagesFrom(
+          firstUid == request.auth.uid ? secondUid : firstUid,
+          request.auth.uid
+        );
     }
 
     function isValidGroupConversationCreate(conversationId) {

@@ -125,7 +125,11 @@ export function describeActivity(group: ActivityGroup): {
       ? 'empezó a seguirte'
       : group.type === 'post_like'
         ? `${plural ? 'le dieron' : 'le dio'} “Me gusta” a tu publicación`
-        : 'comentó en tu publicación';
+        : group.type === 'mention'
+          ? group.latest.commentId
+            ? 'te mencionó en un comentario'
+            : 'te mencionó en una publicación'
+          : 'comentó en tu publicación';
   return { names, others, action };
 }
 

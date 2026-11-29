@@ -21,6 +21,8 @@ final class NotificationsViewModel: ObservableObject {
   @Published private(set) var busyIDs: Set<String> = []
   @Published private(set) var isMarkingAll = false
   @Published var filter: ActivityFilter = .all
+  /// Ajustes > Notificaciones > "Solo menciones": the activity is only mentions.
+  @Published private(set) var mentionsOnly = false
   /// A short message after an action failed (shown as a banner).
   @Published var message: String?
 
@@ -83,6 +85,10 @@ final class NotificationsViewModel: ObservableObject {
 
   func loadActivity() async {
     let current = generation
+    let onlyMentions = await repo.fetchMentionsOnly()
+    guard current == generation else { return }
+    mentionsOnly = onlyMentions
+    if onlyMentions, !ActivityFilter.mentionsOnlyCases.contains(filter) { filter = .all }
     do {
       let (items, nextCursor, hasMore) = try await fetchVisiblePages(after: nil)
       guard current == generation else { return }
@@ -121,7 +127,9 @@ final class NotificationsViewModel: ObservableObject {
     var hasMore = false
     var attempts = 0
     repeat {
-      let page = try await repo.fetchActivity(limit: Self.pageSize, after: next)
+      let page = mentionsOnly
+        ? try await repo.fetchMentions(limit: Self.pageSize, after: next)
+        : try await repo.fetchActivity(limit: Self.pageSize, after: next)
       let known = Set(collected.map(\.id))
       collected += page.items.filter { !blocked.contains($0.fromUID) && !known.contains($0.id) }
       next = page.cursor

@@ -13,6 +13,7 @@ import {
   getBlockedUsers,
   getFollowStatus,
   getOrCreateDirectConversation,
+  isDirectMessagesClosedError,
   getRecentUsers,
   isUserBlocked,
   searchUsersByDisplayName,
@@ -336,6 +337,10 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
         const conversationId = await getOrCreateDirectConversation(me, target.uid);
         navigate(`/messages?conversation=${conversationId}`);
       } catch (error) {
+        if (isDirectMessagesClosedError(error)) {
+          toast.current('No recibe mensajes nuevos', 'info');
+          return;
+        }
         console.error('Error creating conversation:', error);
         toast.current('Error al crear conversación', 'error');
       }
