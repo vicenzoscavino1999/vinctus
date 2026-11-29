@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, ChevronRight, Loader2, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ExternalLink, Loader2, type LucideIcon } from 'lucide-react';
 
 /** The back arrow and the page title, like the rest of the redesigned pages. */
 export function SettingsHeader({
@@ -91,6 +91,46 @@ export function SettingsRow({
       </span>
       {chevron && <ChevronRight size={16} className="shrink-0 text-neutral-600" />}
     </button>
+  );
+}
+
+/** A row that is a link (an email or another site): like `SettingsRow`, as an `<a>`. */
+export function SettingsLinkRow({
+  icon: Icon,
+  label,
+  detail,
+  href,
+  external = false,
+  tone = 'default',
+}: {
+  icon: LucideIcon;
+  label: string;
+  detail?: string;
+  href: string;
+  external?: boolean;
+  tone?: 'default' | 'danger';
+}) {
+  const danger = tone === 'danger';
+  return (
+    <a
+      href={href}
+      target={external ? '_blank' : undefined}
+      rel={external ? 'noreferrer' : undefined}
+      className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.03]"
+    >
+      <Icon size={19} className={iconClass(danger)} />
+      <span className="min-w-0 flex-1">
+        <span className={`block text-[15px] ${danger ? 'text-red-400' : 'text-white'}`}>
+          {label}
+        </span>
+        {detail && <span className="block break-words text-xs text-neutral-500">{detail}</span>}
+      </span>
+      {external ? (
+        <ExternalLink size={15} className="shrink-0 text-neutral-600" />
+      ) : (
+        <ChevronRight size={16} className="shrink-0 text-neutral-600" />
+      )}
+    </a>
   );
 }
 
