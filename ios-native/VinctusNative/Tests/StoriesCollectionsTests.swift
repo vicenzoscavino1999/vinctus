@@ -62,8 +62,8 @@ final class StoriesTests: XCTestCase {
   }
 
   func testEmptyYouTubeEmbedIDProducesBlankPage() {
-    let html = YouTubeEmbedView.html(videoID: "!!!")
-    XCTAssertFalse(html.contains("<iframe"))
+    let html = YouTubeStoryPlayer.html(videoID: "!!!")
+    XCTAssertFalse(html.contains("<script"))
   }
 
   @MainActor
