@@ -217,6 +217,14 @@ final class SettingsViewModel: ObservableObject {
 
     do {
       try await accountSecurityRepo.setPrivacyChoice(uid: userID, choice: choice, enabled: enabled)
+      if choice == .showOnlineStatus || choice == .showLastActive {
+        // The heartbeat rewrites presence/{uid} with the new choices right away.
+        NotificationCenter.default.post(
+          name: .presenceChoicesChanged,
+          object: nil,
+          userInfo: ["showOnline": privacy.showOnlineStatus, "showLastActive": privacy.showLastActive]
+        )
+      }
     } catch {
       if generation == privacyGeneration {
         privacy[choice] = !enabled

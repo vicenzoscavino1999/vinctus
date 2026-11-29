@@ -278,9 +278,14 @@ struct ConversationView: View {
                   .font(.subheadline.weight(.semibold))
                   .foregroundStyle(VinctusTokens.Color.textPrimary)
                   .lineLimit(1)
-                Text(isGroup ? "Grupo · ver detalles" : "Ver detalles")
-                  .font(.caption2)
-                  .foregroundStyle(VinctusTokens.Color.textMuted)
+                if isGroup {
+                  Text("Grupo · ver detalles")
+                    .font(.caption2)
+                    .foregroundStyle(VinctusTokens.Color.textMuted)
+                } else {
+                  // "En línea" or "Activo hace…" when they share it.
+                  PresenceText(uid: otherUserID, fallback: "Ver detalles")
+                }
               }
             }
           }

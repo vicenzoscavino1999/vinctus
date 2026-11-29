@@ -152,5 +152,8 @@ enum AppRepos {
     return FirebaseAIConsentRepo()
   }
   static func accountSecurity() -> AccountSecurityRepo { FirebaseAccountSecurityRepo() }
+  static func presence() -> PresenceRepo {
+    isDemo ? NoPresenceRepo() : FirebasePresenceRepo()
+  }
   static func deleteAccount() -> DeleteAccountRepo { FirebaseDeleteAccountRepo() }
 }

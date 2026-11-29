@@ -124,7 +124,11 @@ private struct ProfileBodyView: View {
     ScrollView {
       VStack(spacing: VinctusTokens.Spacing.lg) {
         if let profile = vm.profile {
-          ProfileHeader(profile: profile, isOwnProfile: isOwnProfile)
+          ProfileHeader(
+            profile: profile,
+            isOwnProfile: isOwnProfile,
+            presenceUID: isOwnProfile || blockedUsers.isBlocked(userID) ? nil : userID
+          )
           ProfileStatsBar(profile: profile, canOpenLists: canViewContent(profile)) { followList = $0 }
           actions(profile)
           content(profile)
