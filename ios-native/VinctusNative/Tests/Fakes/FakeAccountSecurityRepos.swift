@@ -31,6 +31,8 @@ final class FakeDeleteAccountRepo: DeleteAccountRepo {
 
 final class FakeAccountSecurityRepo: AccountSecurityRepo {
   var visibility: ProfileAccountVisibility = .public
+  var choices = PrivacyChoices.default
+  var savedChoices: [(PrivacyChoice, Bool)] = []
   var fetchError: Error?
   var updateError: Error?
   var revokeError: Error?
@@ -46,6 +48,19 @@ final class FakeAccountSecurityRepo: AccountSecurityRepo {
     if let updateError { throw updateError }
     self.visibility = visibility
     updatedVisibilities.append(visibility)
+  }
+
+  func fetchPrivacyChoices(uid: String) async throws -> PrivacyChoices {
+    if let fetchError { throw fetchError }
+    var loaded = choices
+    loaded.accountVisibility = visibility
+    return loaded
+  }
+
+  func setPrivacyChoice(uid: String, choice: PrivacyChoice, enabled: Bool) async throws {
+    if let updateError { throw updateError }
+    choices[choice] = enabled
+    savedChoices.append((choice, enabled))
   }
 
   func revokeOtherSessions() async throws {

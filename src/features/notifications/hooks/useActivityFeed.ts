@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   deleteNotification,
+  getMentionsOnly,
   getUserActivity,
   markAllNotificationsRead,
   markNotificationRead,
@@ -29,8 +30,9 @@ const mergeById = (current: ActivityRead[], incoming: ActivityRead[]): ActivityR
 export type ActivityFeed = ReturnType<typeof useActivityFeed>;
 
 /**
- * The signed-in person's activity (likes, comments, follows), page by page and without blocked
- * senders. Marking as read and deleting show at once and are undone when the server refuses.
+ * The signed-in person's activity (likes, comments, follows, mentions), page by page and without
+ * blocked senders; only mentions with Ajustes > Notificaciones > "Solo menciones". Marking as read
+ * and deleting show at once and are undone when the server refuses.
  */
 export function useActivityFeed(uid: string, blocked: BlockedUsers) {
   const { showToast } = useToast();
@@ -46,8 +48,11 @@ export function useActivityFeed(uid: string, blocked: BlockedUsers) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [markingAll, setMarkingAll] = useState(false);
+  const [mentionsOnly, setMentionsOnly] = useState(false);
   const request = useRef(0);
   const loadingMoreRef = useRef(false);
+  /** Read on the first load and on each reload; null until then. */
+  const mentionsOnlyRef = useRef<boolean | null>(null);
 
   const setPending = useCallback(
     (key: string, pending: boolean) =>
@@ -71,12 +76,19 @@ export function useActivityFeed(uid: string, blocked: BlockedUsers) {
       }
       try {
         const blockedSet = await (refreshBlocked ? blocked.refresh() : blocked.get());
+        if (!more && (refreshBlocked || mentionsOnlyRef.current === null)) {
+          const onlyMentions = await getMentionsOnly(uid);
+          if (current !== request.current) return;
+          mentionsOnlyRef.current = onlyMentions;
+          setMentionsOnly(onlyMentions);
+        }
+        const options = { mentionsOnly: mentionsOnlyRef.current === true };
         let next: Cursor | undefined = more ? from : undefined;
         let collected: ActivityRead[] = [];
         let morePages = false;
         let attempts = 0;
         do {
-          const page = await getUserActivity(uid, PAGE_SIZE, next ?? undefined);
+          const page = await getUserActivity(uid, PAGE_SIZE, next ?? undefined, options);
           if (current !== request.current) return;
           collected = mergeById(
             collected,
@@ -107,6 +119,7 @@ export function useActivityFeed(uid: string, blocked: BlockedUsers) {
   );
 
   useEffect(() => {
+    mentionsOnlyRef.current = null;
     void load(undefined, false);
   }, [load]);
 
@@ -188,6 +201,7 @@ export function useActivityFeed(uid: string, blocked: BlockedUsers) {
   return {
     items,
     status,
+    mentionsOnly,
     hasMore,
     loadingMore,
     markingAll,

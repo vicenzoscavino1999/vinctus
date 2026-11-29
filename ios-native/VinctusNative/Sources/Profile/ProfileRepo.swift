@@ -27,6 +27,8 @@ struct UserProfile: Identifiable, Hashable {
   let updatedAt: Date
   /// Reputation earned per interest (category id -> points), like the web profile shows.
   var karmaByInterest: [String: Double] = [:]
+  /// "Permitir mensajes directos", from users_public. Missing means allowed.
+  var allowsDirectMessages = true
 }
 
 /// Fields the edit sheet saves. `photo` is left alone unless it is set.
@@ -134,7 +136,8 @@ final class FirebaseProfileRepo: ProfileRepo {
       accountVisibility: visibility,
       createdAt: FirestoreValue.date(privatePayload?["createdAt"]) ?? FirestoreValue.date(publicPayload?["createdAt"]) ?? Date(),
       updatedAt: FirestoreValue.date(privatePayload?["updatedAt"]) ?? FirestoreValue.date(publicPayload?["updatedAt"]) ?? Date(),
-      karmaByInterest: karma(privatePayload?["karmaByInterest"] ?? publicPayload?["karmaByInterest"])
+      karmaByInterest: karma(privatePayload?["karmaByInterest"] ?? publicPayload?["karmaByInterest"]),
+      allowsDirectMessages: (publicPayload?["allowDirectMessages"] as? Bool) != false
     )
 
     return profile

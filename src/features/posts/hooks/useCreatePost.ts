@@ -314,7 +314,8 @@ export const useCreatePost = ({
     onClose();
     if (redirectTo) navigate(redirectTo);
   };
-  const handleSubmit = async () => {
+  /** `mentions`: the people picked with "@" (see useMentionComposer). */
+  const handleSubmit = async (mentions: string[] = []) => {
     if (sending.current || preparing.current || draftStore.restoring) return;
     if (confirmedId.current && !hasPostDraft(draftStore.peek())) {
       try {
@@ -391,6 +392,7 @@ export const useCreatePost = ({
                 text: trimmedText,
                 groupId,
                 categoryId,
+                ...(mentions.length > 0 ? { mentions } : {}),
               };
         draftStore.edit({ pending: { key, input } });
         pending.current = {

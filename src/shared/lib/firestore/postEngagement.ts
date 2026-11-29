@@ -25,7 +25,7 @@ import { COLLECTIONS, SUBCOLLECTIONS } from '@/shared/lib/firestore/firestoreCon
 
 const DEFAULT_LIMIT = 30;
 
-type ActivityTypeModel = 'post_like' | 'post_comment' | 'follow';
+type ActivityTypeModel = 'post_like' | 'post_comment' | 'follow' | 'mention';
 
 interface ActivityReadModel {
   id: string;
@@ -37,6 +37,7 @@ interface ActivityReadModel {
   postId: string | null;
   postSnippet: string | null;
   commentText: string | null;
+  commentId?: string | null;
   createdAt: Date;
   read: boolean;
 }
@@ -197,6 +198,8 @@ export async function addPostComment(
   authorSnapshot: { displayName: string; photoURL: string | null },
   text: string,
   commentId?: string,
+  /** People picked with "@"; a Cloud Function lets them know. */
+  mentions: string[] = [],
 ): Promise<string> {
   const comments = collection(db, COLLECTIONS.posts, postId, SUBCOLLECTIONS.comments);
   const commentRef = commentId ? doc(comments, commentId) : doc(comments);
@@ -217,6 +220,7 @@ export async function addPostComment(
       authorSnapshot,
       text,
       createdAt: serverTimestamp(),
+      ...(mentions.length > 0 ? { mentions } : {}),
     });
     return true;
   });
@@ -276,17 +280,27 @@ export async function getPostLikeCount(postId: string): Promise<number> {
   return (await getPost(postId))?.likeCount ?? 0;
 }
 
+/** `mentionsOnly` (Ajustes > Notificaciones > Solo menciones) reads only mentions. */
 export async function getUserActivity(
   uid: string,
   pageSize: number = DEFAULT_LIMIT,
   lastDoc?: DocumentSnapshot,
+  options: { mentionsOnly?: boolean } = {},
 ): Promise<PaginatedResultModel<ActivityReadModel>> {
-  let q = query(
-    notificationsCollection,
-    where('toUid', '==', uid),
-    orderBy('createdAt', 'desc'),
-    limit(pageSize + 1),
-  );
+  let q = options.mentionsOnly
+    ? query(
+        notificationsCollection,
+        where('toUid', '==', uid),
+        where('type', '==', 'mention'),
+        orderBy('createdAt', 'desc'),
+        limit(pageSize + 1),
+      )
+    : query(
+        notificationsCollection,
+        where('toUid', '==', uid),
+        orderBy('createdAt', 'desc'),
+        limit(pageSize + 1),
+      );
 
   if (lastDoc) {
     q = query(q, startAfter(lastDoc));
@@ -308,6 +322,7 @@ export async function getUserActivity(
       postId: data.postId ?? null,
       postSnippet: data.postSnippet ?? null,
       commentText: data.commentText ?? null,
+      commentId: typeof data.commentId === 'string' ? data.commentId : null,
       createdAt: toDate(data.createdAt) || new Date(),
       read: data.read === true,
     } as ActivityReadModel;

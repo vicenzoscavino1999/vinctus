@@ -153,6 +153,8 @@ export const reportUserProfile = async (input: {
   );
 };
 
+export { isDirectMessagesClosedError } from '@/shared/lib/firestore';
+
 export const getOrCreateDirectConversation = async (
   uid1: string,
   uid2: string,

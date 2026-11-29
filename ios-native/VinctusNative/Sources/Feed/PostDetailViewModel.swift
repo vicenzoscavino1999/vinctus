@@ -90,6 +90,9 @@ final class PostDetailViewModel: ObservableObject {
     isLoadingMoreComments = false
   }
 
+  /// The people picked with "@" in the comment (see MentionSuggestionsModel).
+  var mentionPicks: [Mentions.Pick] = []
+
   @discardableResult
   func submitComment() -> Task<Void, Never>? {
     guard !isSubmittingComment else { return nil }
@@ -112,12 +115,14 @@ final class PostDetailViewModel: ObservableObject {
       pendingComment = (normalizedDraft, UUID().uuidString)
     }
     let commentID = pendingComment!.id
+    let mentions = Mentions.mentionedUIDs(in: normalizedDraft, picks: mentionPicks, authorUID: nil)
 
     return Task {
       do {
-        try await repo.addComment(postID: postID, text: normalizedDraft, commentID: commentID)
+        try await repo.addComment(postID: postID, text: normalizedDraft, commentID: commentID, mentions: mentions)
         AppLog.posts.info("comment.submit.success")
         pendingComment = nil
+        mentionPicks = []
         submittedCommentCount += 1
         if normalizedText(draftComment) == normalizedDraft { draftComment = "" }
         infoMessage = "Comentario enviado."

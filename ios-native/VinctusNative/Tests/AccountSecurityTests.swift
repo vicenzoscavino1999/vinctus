@@ -128,6 +128,61 @@ final class AccountSecuritySettingsTests: XCTestCase {
     XCTAssertEqual(vm.securityErrorMessage, "No se pudo guardar el cambio de privacidad.")
   }
 
+  func testPrivacyChoicesLoadSaveAndRollBack() async {
+    let securityRepo = FakeAccountSecurityRepo()
+    securityRepo.choices = PrivacyChoices(allowDirectMessages: false, showLastActive: false)
+    let vm = SettingsViewModel(
+      repo: FakeAIConsentRepo(),
+      deleteAccountRepo: FakeDeleteAccountRepo(),
+      accountSecurityRepo: securityRepo
+    )
+
+    await vm.refreshPrivacy(userID: "u1")
+    XCTAssertFalse(vm.privacy.allowDirectMessages)
+    XCTAssertTrue(vm.privacy.showInSearch)
+    XCTAssertFalse(vm.privacy.showLastActive)
+
+    await vm.setPrivacyChoice(.showInSearch, enabled: false, userID: "u1")
+    XCTAssertFalse(vm.privacy.showInSearch)
+    XCTAssertEqual(securityRepo.savedChoices.map(\.0), [.showInSearch])
+    XCTAssertEqual(securityRepo.savedChoices.map(\.1), [false])
+
+    securityRepo.updateError = FakeError()
+    await vm.setPrivacyChoice(.allowDirectMessages, enabled: true, userID: "u1")
+    XCTAssertFalse(vm.privacy.allowDirectMessages, "Put back when saving fails")
+    XCTAssertEqual(vm.securityErrorMessage, "No se pudo guardar el cambio de privacidad.")
+  }
+
+  func testPrivacyChoicesReadMissingValuesAsOnAndMirrorOnlyPublicOnes() {
+    let parsed = PrivacyChoices(privacy: [
+      "accountVisibility": "private",
+      "allowDirectMessages": false,
+      "showOnlineStatus": "yes",
+    ])
+    XCTAssertEqual(parsed.accountVisibility, .private)
+    XCTAssertFalse(parsed.allowDirectMessages)
+    XCTAssertTrue(parsed.showOnlineStatus, "Wrong type counts as on")
+    XCTAssertTrue(parsed.showInSearch)
+    XCTAssertEqual(PrivacyChoices(privacy: nil), .default)
+
+    XCTAssertEqual(
+      PrivacyChoice.allCases.filter(\.isMirroredPublicly),
+      [.showInSearch, .allowDirectMessages]
+    )
+    XCTAssertEqual(
+      PrivacyChoice.allowDirectMessages.detail(isOn: false),
+      "Solo pueden escribirte las personas que sigues"
+    )
+  }
+
+  func testPeopleSearchSkipsProfilesThatTurnedOffSearch() {
+    XCTAssertTrue(FirebaseDiscoverRepo.isListedInSearch([:]))
+    XCTAssertTrue(FirebaseDiscoverRepo.isListedInSearch(["showInSearch": true]))
+    XCTAssertFalse(FirebaseDiscoverRepo.isListedInSearch(["showInSearch": false]))
+    XCTAssertEqual(FirebaseDiscoverRepo.fetchSize(20), 41)
+    XCTAssertEqual(FirebaseDiscoverRepo.fetchSize(30), 60)
+  }
+
   func testRevokeOtherSessionsReportsSuccessAndError() async {
     let securityRepo = FakeAccountSecurityRepo()
     let vm = SettingsViewModel(

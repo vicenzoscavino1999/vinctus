@@ -7,6 +7,10 @@ import Foundation
 protocol AccountSecurityRepo {
   func fetchAccountVisibility(uid: String) async throws -> ProfileAccountVisibility
   func setAccountVisibility(uid: String, visibility: ProfileAccountVisibility) async throws
+  /// Everything in `settings.privacy` that Ajustes shows.
+  func fetchPrivacyChoices(uid: String) async throws -> PrivacyChoices
+  /// Saves one switch, and mirrors it to `users_public` when others read it from there.
+  func setPrivacyChoice(uid: String, choice: PrivacyChoice, enabled: Bool) async throws
   func revokeOtherSessions() async throws
 }
 
@@ -57,6 +61,47 @@ final class FirebaseAccountSecurityRepo: AccountSecurityRepo {
     }
 
     return .public
+  }
+
+  func fetchPrivacyChoices(uid: String) async throws -> PrivacyChoices {
+    guard FirebaseApp.app() != nil else { throw AccountSecurityRepoError.firebaseNotConfigured }
+    guard Auth.auth().currentUser != nil else { throw AccountSecurityRepoError.userNotAuthenticated }
+
+    let db = self.db ?? Firestore.firestore()
+    let userSnap = try await db.collection(FirestoreCollections.users).document(uid).getDocument()
+    let settings = userSnap.data()?["settings"] as? [String: Any]
+    return PrivacyChoices(privacy: settings?["privacy"] as? [String: Any])
+  }
+
+  /// Like `updatePrivacySettings` on the web: the private settings, plus the public copy of
+  /// `allowDirectMessages` and `showInSearch` that the chat rule and people search read.
+  func setPrivacyChoice(uid: String, choice: PrivacyChoice, enabled: Bool) async throws {
+    guard FirebaseApp.app() != nil else { throw AccountSecurityRepoError.firebaseNotConfigured }
+    guard Auth.auth().currentUser?.uid == uid else {
+      throw AccountSecurityRepoError.userNotAuthenticated
+    }
+
+    let db = self.db ?? Firestore.firestore()
+    let batch = db.batch()
+    batch.setData(
+      [
+        "settings": ["privacy": [choice.rawValue: enabled]],
+        "updatedAt": FieldValue.serverTimestamp(),
+      ],
+      forDocument: db.collection(FirestoreCollections.users).document(uid),
+      merge: true
+    )
+    if choice.isMirroredPublicly {
+      batch.setData(
+        [choice.rawValue: enabled, "updatedAt": FieldValue.serverTimestamp()],
+        forDocument: db.collection(FirestoreCollections.usersPublic).document(uid),
+        merge: true
+      )
+    }
+    try await batch.commit()
+    AppLog.settings.info(
+      "privacy.choice.updated choice=\(choice.rawValue, privacy: .public) enabled=\(enabled, privacy: .public)"
+    )
   }
 
   /// Mirrors `updatePrivacySettings` in `src/shared/lib/firestore/profile.ts`: keeps both

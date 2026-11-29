@@ -320,7 +320,7 @@ private struct FeedCard: View {
           .foregroundStyle(VinctusTokens.Color.textPrimary)
       }
       if !item.text.isEmpty {
-        Text(item.text)
+        Text(Mentions.attributed(item.text))
           .font(.body)
           .lineLimit(8)
           .foregroundStyle(VinctusTokens.Color.textPrimary)

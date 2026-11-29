@@ -69,6 +69,8 @@ struct NativePostDraft {
   var text: String
   var files: [ChatPendingAttachment] = []
   var youtubeVideoID: String? = nil
+  /// People picked with "@" (uids); a Cloud Function tells them once the post is ready.
+  var mentions: [String] = []
 
   var normalizedTitle: String? {
     let title = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

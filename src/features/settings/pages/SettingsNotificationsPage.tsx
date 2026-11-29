@@ -1,56 +1,26 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Bell, Mail, AtSign, Calendar, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AtSign, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/auth';
 import { useToast } from '@/shared/ui/Toast';
+import { notifyNotificationsUpdated } from '@/features/notifications/api';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   getUserSettings,
   updateNotificationSettings,
   type NotificationSettings,
 } from '@/features/settings/api';
+import {
+  SettingsGroup,
+  SettingsHeader,
+  SettingsSwitch,
+} from '@/features/settings/components/SettingsList';
 
-type ToggleRowProps = {
-  label: string;
-  description: string;
-  icon: ReactNode;
-  checked: boolean;
-  onChange: () => void;
-  disabled?: boolean;
-};
-
-const ToggleRow = ({ label, description, icon, checked, onChange, disabled }: ToggleRowProps) => (
-  <button
-    type="button"
-    onClick={onChange}
-    disabled={disabled}
-    role="switch"
-    aria-checked={checked}
-    className={`w-full flex items-center justify-between p-4 transition-colors border-b border-neutral-800 last:border-0 ${
-      disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-white/5'
-    }`}
-  >
-    <div className="flex items-center gap-3 text-left">
-      <div className="w-10 h-10 rounded-full bg-neutral-900/60 border border-neutral-800 flex items-center justify-center text-neutral-300">
-        {icon}
-      </div>
-      <div>
-        <div className="font-medium">{label}</div>
-        <div className="text-xs text-neutral-500">{description}</div>
-      </div>
-    </div>
-    <div
-      className={`w-11 h-6 rounded-full border transition-colors ${checked ? 'bg-amber-500/80 border-amber-400' : 'bg-neutral-800 border-neutral-700'}`}
-    >
-      <div
-        className={`w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
-          checked ? 'translate-x-5' : 'translate-x-0.5'
-        }`}
-      />
-    </div>
-  </button>
-);
-
+/**
+ * Only the choices that do something today. Push alerts come with the phone notifications
+ * work; the e-mail ones (emailEnabled, weeklyDigest, productUpdates) stay stored but hidden
+ * until Vinctus sends e-mail.
+ */
 const SettingsNotificationsPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -98,6 +68,8 @@ const SettingsNotificationsPage = () => {
     setSaving(true);
     try {
       await updateNotificationSettings(user.uid, next);
+      // The bell's count follows "Solo menciones".
+      notifyNotificationsUpdated();
     } catch (error) {
       console.error('Error saving notification settings:', error);
       setSettings(previous);
@@ -110,102 +82,48 @@ const SettingsNotificationsPage = () => {
   const disabled = loading || saving || !user || !!loadError;
 
   return (
-    <div className="max-w-2xl mx-auto pb-20 fade-in">
-      <header className="flex items-center gap-4 mb-8 sticky top-0 bg-bg/80 backdrop-blur-md py-4 z-10">
-        <button
-          onClick={() => navigate(-1)}
-          className="p-2 hover:bg-white/5 rounded-full transition-colors"
-          aria-label="Volver"
-        >
-          <ArrowLeft size={24} />
-        </button>
-        <div>
-          <h1 className="text-2xl font-semibold">Notificaciones</h1>
-          <p className="text-xs text-neutral-500">Configura cómo quieres recibir alertas</p>
-        </div>
-      </header>
+    <div className="fade-in mx-auto max-w-2xl pb-24">
+      <SettingsHeader
+        title="Notificaciones"
+        subtitle="Qué avisos ves en la campana"
+        onBack={() => navigate(-1)}
+      />
 
       {!user ? (
-        <div className="text-sm text-neutral-500 text-center py-10">
+        <div className="py-10 text-center text-sm text-neutral-500">
           Inicia sesión para configurar notificaciones.
         </div>
       ) : loading ? (
-        <div className="text-sm text-neutral-500 text-center py-10">Cargando preferencias...</div>
+        <div className="flex items-center justify-center gap-2 py-10 text-sm text-neutral-500">
+          <Loader2 size={16} className="animate-spin" />
+          Cargando preferencias...
+        </div>
       ) : loadError ? (
-        <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-5 space-y-3">
+        <div className="space-y-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-5">
           <p className="text-sm text-red-200">{loadError}</p>
           <button
             type="button"
             onClick={() => void loadSettings()}
-            className="px-4 py-2 rounded-lg border border-red-400/40 text-xs font-medium text-red-100 hover:bg-red-500/20 transition-colors"
+            className="rounded-lg border border-red-400/40 px-4 py-2 text-xs font-medium text-red-100 transition-colors hover:bg-red-500/20"
           >
             Reintentar
           </button>
         </div>
       ) : (
         <div className="space-y-8">
-          <section>
-            <h2 className="text-sm font-medium text-neutral-400 mb-4 uppercase tracking-wider px-2">
-              Alertas principales
-            </h2>
-            <div className="bg-[#1A1A1A] border border-neutral-800 rounded-2xl overflow-hidden">
-              <ToggleRow
-                label="Notificaciones push"
-                description="Alertas en tiempo real en tus dispositivos"
-                icon={<Bell size={18} className="text-yellow-400" />}
-                checked={settings.pushEnabled}
-                onChange={() => handleUpdate({ ...settings, pushEnabled: !settings.pushEnabled })}
-                disabled={disabled}
-              />
-              <ToggleRow
-                label="Correos importantes"
-                description="Recibe avisos clave en tu email"
-                icon={<Mail size={18} className="text-blue-400" />}
-                checked={settings.emailEnabled}
-                onChange={() => handleUpdate({ ...settings, emailEnabled: !settings.emailEnabled })}
-                disabled={disabled}
-              />
-              <ToggleRow
-                label="Solo menciones"
-                description="Limita alertas a menciones y respuestas directas"
-                icon={<AtSign size={18} className="text-emerald-400" />}
-                checked={settings.mentionsOnly}
-                onChange={() => handleUpdate({ ...settings, mentionsOnly: !settings.mentionsOnly })}
-                disabled={disabled}
-              />
-            </div>
-          </section>
-
-          <section>
-            <h2 className="text-sm font-medium text-neutral-400 mb-4 uppercase tracking-wider px-2">
-              Opcional
-            </h2>
-            <div className="bg-[#1A1A1A] border border-neutral-800 rounded-2xl overflow-hidden">
-              <ToggleRow
-                label="Resumen semanal"
-                description="Un recordatorio con lo más relevante"
-                icon={<Calendar size={18} className="text-purple-400" />}
-                checked={settings.weeklyDigest}
-                onChange={() => handleUpdate({ ...settings, weeklyDigest: !settings.weeklyDigest })}
-                disabled={disabled}
-              />
-              <ToggleRow
-                label="Novedades de Vinctus"
-                description="Recibe noticias de nuevas funciones"
-                icon={<Sparkles size={18} className="text-amber-300" />}
-                checked={settings.productUpdates}
-                onChange={() =>
-                  handleUpdate({ ...settings, productUpdates: !settings.productUpdates })
-                }
-                disabled={disabled}
-              />
-            </div>
-          </section>
-
-          <p className="text-xs text-neutral-500 px-2">
-            Tus preferencias se guardan en tu cuenta. Las alertas de actividad y solicitudes siempre
-            quedan disponibles dentro de la bandeja de Notificaciones.
-          </p>
+          <SettingsGroup
+            title="Actividad"
+            footer="Las solicitudes de seguimiento y de grupos siempre te llegan."
+          >
+            <SettingsSwitch
+              icon={AtSign}
+              label="Solo menciones"
+              detail="Te avisamos solo cuando alguien te menciona con @"
+              checked={settings.mentionsOnly}
+              onChange={() => handleUpdate({ ...settings, mentionsOnly: !settings.mentionsOnly })}
+              disabled={disabled}
+            />
+          </SettingsGroup>
         </div>
       )}
     </div>

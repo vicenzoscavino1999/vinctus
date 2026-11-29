@@ -107,9 +107,14 @@ protocol ChatRepo {
   /// Mutes until `until`, or until turned back on when nil.
   func setMute(conversationID: String, until: Date?) async throws
   func clearMute(conversationID: String) async throws
+  /// False when the other person turned off "Permitir mensajes directos", doesn't follow the
+  /// signed-in user, and they have no chat yet (the same check the conversation rule makes).
+  func canOpenDirectConversation(with otherUserID: String) async -> Bool
 }
 
 extension ChatRepo {
+  func canOpenDirectConversation(with otherUserID: String) async -> Bool { true }
+
   func markRead(conversationID: String) async throws {
     try await markRead(conversationID: conversationID, through: nil)
   }
@@ -126,6 +131,7 @@ enum ChatRepoError: LocalizedError {
   case emptyMessage
   case messageTooLong
   case cannotStartConversation
+  case directMessagesClosed
 
   var errorDescription: String? {
     switch self {
@@ -139,6 +145,8 @@ enum ChatRepoError: LocalizedError {
       return "El mensaje es demasiado largo."
     case .cannotStartConversation:
       return "Solo puedes escribirle a alguien que sigues o que te sigue, y que no te haya bloqueado."
+    case .directMessagesClosed:
+      return "No recibe mensajes nuevos"
     }
   }
 }
@@ -421,7 +429,11 @@ final class FirebaseChatRepo: ChatRepo {
           "updatedAt": FieldValue.serverTimestamp(),
         ])
       } catch where FirestoreValue.isPermissionDenied(error) {
-        // The rules only allow it between people who follow each other and haven't blocked.
+        // The rules only allow it between people who follow each other and haven't blocked,
+        // and only from people they follow when they turned off direct messages.
+        if !(await canOpenDirectConversation(with: otherUserID)) {
+          throw ChatRepoError.directMessagesClosed
+        }
         throw ChatRepoError.cannotStartConversation
       }
     }
@@ -443,6 +455,22 @@ final class FirebaseChatRepo: ChatRepo {
         )
     }
     return conversationID
+  }
+
+  func canOpenDirectConversation(with otherUserID: String) async -> Bool {
+    guard let session = try? context() else { return true }
+    let (db, uid) = session
+    let publicData = try? await db.collection(FirestoreCollections.usersPublic)
+      .document(otherUserID).getDocument().data()
+    guard (publicData?["allowDirectMessages"] as? Bool) == false else { return true }
+
+    // A chat that already exists keeps working (its read is denied while it doesn't exist).
+    let chatExists = (try? await db.collection(FirestoreCollections.conversations)
+      .document(Self.directConversationID(uid, otherUserID)).getDocument().exists) ?? false
+    if chatExists { return true }
+    return (try? await db.collection(FirestoreCollections.users).document(uid)
+      .collection(FirestoreSubcollections.followers).document(otherUserID)
+      .getDocument().exists) ?? false
   }
 
   func openGroupConversation(groupID: String) async throws -> String {

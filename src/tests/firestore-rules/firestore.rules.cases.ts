@@ -951,6 +951,127 @@ describe('Firestore Rules - critical access controls', () => {
     );
   });
 
+  it('lets only people the target follows start a chat when the target turned off direct messages', async () => {
+    const env = await getRulesTestEnv();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc('users_public/user_b').set({ displayName: 'Bob', allowDirectMessages: false });
+      await db.doc('users_public/user_c').set({ displayName: 'Carla', allowDirectMessages: true });
+    });
+    // user_a follows user_b and user_c, but user_b doesn't follow user_a back.
+    await seedFollower('user_b', 'user_a');
+    await seedFollower('user_c', 'user_a');
+    // user_b follows user_d, so user_d can still write to user_b.
+    await seedFollower('user_d', 'user_b');
+
+    const newChat = (members: string[]) => ({
+      type: 'direct',
+      memberIds: members,
+      lastMessage: null,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    const userAdb = env.authenticatedContext('user_a').firestore();
+    const userDdb = env.authenticatedContext('user_d').firestore();
+    const userBdb = env.authenticatedContext('user_b').firestore();
+
+    await assertFails(
+      userAdb.doc('conversations/dm_user_a_user_b').set(newChat(['user_a', 'user_b'])),
+    );
+    await assertSucceeds(
+      userAdb.doc('conversations/dm_user_a_user_c').set(newChat(['user_a', 'user_c'])),
+    );
+    await assertSucceeds(
+      userDdb.doc('conversations/dm_user_b_user_d').set(newChat(['user_b', 'user_d'])),
+    );
+    // The person who turned it off can still start a chat with someone who follows them.
+    await assertSucceeds(
+      userBdb.doc('conversations/dm_user_a_user_b').set(newChat(['user_a', 'user_b'])),
+    );
+  });
+
+  it('keeps existing chats working after the target turns off direct messages', async () => {
+    await seedFollower('user_c', 'user_b');
+    await seedDirectConversation('dm_user_b_user_c');
+    const env = await getRulesTestEnv();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc('users_public/user_c').set({ displayName: 'Carla', allowDirectMessages: false });
+    });
+    const userBdb = env.authenticatedContext('user_b').firestore();
+    await assertSucceeds(
+      userBdb.doc('conversations/dm_user_b_user_c/messages/msg_after_off').set({
+        senderId: 'user_b',
+        senderName: 'Bob',
+        senderPhotoURL: null,
+        text: 'Hola de nuevo',
+        createdAt: serverTimestamp(),
+        clientCreatedAt: 1760000000100,
+        clientId: 'msg_after_off',
+        messageType: 'text',
+      }),
+    );
+  });
+
+  it('lets only the owner write presence, with no time when both choices are off', async () => {
+    const env = await getRulesTestEnv();
+    const userAdb = env.authenticatedContext('user_a').firestore();
+    const userBdb = env.authenticatedContext('user_b').firestore();
+    const presence = (overrides: Record<string, unknown> = {}) => ({
+      lastActiveAt: serverTimestamp(),
+      showOnline: true,
+      showLastActive: false,
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    });
+
+    await assertSucceeds(userAdb.doc('presence/user_a').set(presence()));
+    await assertFails(userBdb.doc('presence/user_a').set(presence()));
+    // A made-up time, a time with both choices off, or extra fields are refused.
+    await assertFails(
+      userAdb.doc('presence/user_a').set(presence({ lastActiveAt: new Date('2030-01-01') })),
+    );
+    await assertFails(
+      userAdb.doc('presence/user_a').set(presence({ showOnline: false, showLastActive: false })),
+    );
+    await assertSucceeds(
+      userAdb
+        .doc('presence/user_a')
+        .set(presence({ lastActiveAt: null, showOnline: false, showLastActive: false })),
+    );
+    await assertFails(userAdb.doc('presence/user_a').set(presence({ online: true })));
+  });
+
+  it('hides presence from blocked people and, for private accounts, from strangers', async () => {
+    const env = await getRulesTestEnv();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db
+        .doc('users_public/user_a')
+        .set({ displayName: 'Alice', accountVisibility: 'public' });
+      await db.doc('users_public/user_b').set({ displayName: 'Bob', accountVisibility: 'private' });
+      for (const uid of ['user_a', 'user_b']) {
+        await db.doc(`presence/${uid}`).set({
+          lastActiveAt: new Date('2026-01-01T00:00:00Z'),
+          showOnline: true,
+          showLastActive: true,
+          updatedAt: new Date('2026-01-01T00:00:00Z'),
+        });
+      }
+    });
+    await seedBlockedUser('user_a', 'user_d');
+    await seedFollower('user_b', 'user_c');
+
+    const read = (viewer: string, owner: string) =>
+      env.authenticatedContext(viewer).firestore().doc(`presence/${owner}`).get();
+
+    await assertSucceeds(read('user_c', 'user_a'));
+    await assertFails(read('user_d', 'user_a'));
+    await assertSucceeds(read('user_c', 'user_b'));
+    await assertFails(read('user_d', 'user_b'));
+    await assertFails(env.unauthenticatedContext().firestore().doc('presence/user_a').get());
+  });
+
   it('protects user counters and validates profile text limits on users and users_public', async () => {
     const env = await getRulesTestEnv();
     await env.withSecurityRulesDisabled(async (ctx) => {

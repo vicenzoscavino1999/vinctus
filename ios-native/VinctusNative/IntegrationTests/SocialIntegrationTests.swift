@@ -91,6 +91,36 @@ final class FollowIntegrationTests: EmulatorTestCase {
       // Expected: the rules' denial is reported as "you can't write to this person".
     }
   }
+
+  func testTurningOffDirectMessagesOnlyLetsPeopleTheyFollowStartAChat() async throws {
+    let ana = try await makeUser("Ana")
+    let carla = try await makeUser("Carla")
+    // Bruno turns off direct messages and follows Carla, not Ana.
+    let bruno = try await makeUser("Bruno")
+    try await FirebaseAccountSecurityRepo()
+      .setPrivacyChoice(uid: bruno.uid, choice: .allowDirectMessages, enabled: false)
+    _ = try await FirebaseEngagementRepo().follow(targetUID: carla.uid, isPrivate: false)
+
+    // Ana follows Bruno, but he doesn't follow her back: no new chat.
+    try await signIn(ana)
+    _ = try await FirebaseEngagementRepo().follow(targetUID: bruno.uid, isPrivate: false)
+    let chat = FirebaseChatRepo()
+    let anaCanOpen = await chat.canOpenDirectConversation(with: bruno.uid)
+    XCTAssertFalse(anaCanOpen)
+    do {
+      _ = try await chat.openDirectConversation(with: bruno.uid)
+      XCTFail("The rules should reject a new chat with someone who turned off direct messages")
+    } catch ChatRepoError.directMessagesClosed {
+      // Expected: shown as "No recibe mensajes nuevos".
+    }
+
+    // Carla, whom Bruno follows, can still write to him.
+    try await signIn(carla)
+    let carlaCanOpen = await chat.canOpenDirectConversation(with: bruno.uid)
+    XCTAssertTrue(carlaCanOpen)
+    let conversationID = try await chat.openDirectConversation(with: bruno.uid)
+    XCTAssertEqual(conversationID, FirebaseChatRepo.directConversationID(carla.uid, bruno.uid))
+  }
 }
 
 final class ModerationIntegrationTests: EmulatorTestCase {

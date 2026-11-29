@@ -15,6 +15,7 @@ vi.mock('firebase/firestore', () => firestoreSdkMock);
 vi.mock('@/shared/lib/firebase', () => ({ db: { name: 'mock-db' } }));
 vi.mock('@/shared/lib/firestore', () => ({
   getUserActivity: vi.fn(),
+  getUserSettings: vi.fn(async () => ({ notifications: { mentionsOnly: false } })),
 }));
 
 const firestore = await import('@/shared/lib/firestore');
@@ -44,7 +45,7 @@ describe('notifications api queries', () => {
     vi.mocked(firestore.getUserActivity).mockResolvedValueOnce(emptyActivityPage);
 
     await expect(getUserActivity('user_1', 999)).resolves.toEqual(emptyActivityPage);
-    expect(firestore.getUserActivity).toHaveBeenCalledWith('user_1', 50, undefined);
+    expect(firestore.getUserActivity).toHaveBeenCalledWith('user_1', 50, undefined, {});
   });
 
   it('rejects invalid uid before querying', async () => {
@@ -116,5 +117,31 @@ describe('notifications api queries', () => {
     });
 
     await expect(getUnreadNotificationBadgeCount('user_1')).resolves.toBe(2);
+  });
+
+  it('counts only unread mentions from the activity with "Solo menciones"', async () => {
+    vi.mocked(firestore.getUserSettings).mockResolvedValueOnce({
+      notifications: { mentionsOnly: true },
+    } as Awaited<ReturnType<typeof firestore.getUserSettings>>);
+    firestoreSdkMock.getDocs.mockImplementation(async (target: { path: string }) => {
+      if (target.path === 'notifications') {
+        return makeSnap([{ id: 'm1', data: { fromUid: 'alice', read: false, type: 'mention' } }]);
+      }
+      if (target.path === 'follow_requests') {
+        return makeSnap([{ id: 'f1', data: { fromUid: 'bob' } }]);
+      }
+      return makeSnap([]);
+    });
+
+    await expect(getUnreadNotificationBadgeCount('user_1')).resolves.toBe(2);
+    expect(firestoreSdkMock.where).toHaveBeenCalledWith('type', '==', 'mention');
+  });
+
+  it('keeps counting everything when the settings cannot be read', async () => {
+    vi.mocked(firestore.getUserSettings).mockRejectedValueOnce(new Error('offline'));
+    firestoreSdkMock.getDocs.mockImplementation(async () => makeSnap([]));
+
+    await expect(getUnreadNotificationBadgeCount('user_1')).resolves.toBe(0);
+    expect(firestoreSdkMock.where).not.toHaveBeenCalledWith('type', '==', 'mention');
   });
 });

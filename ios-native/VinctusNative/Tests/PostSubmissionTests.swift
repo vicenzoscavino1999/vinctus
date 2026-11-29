@@ -15,7 +15,7 @@ private final class PendingCommentsRepo: PostCommentsRepo {
     return PostCommentsPage(items: [], isFromCache: false)
   }
 
-  func addComment(postID: String, text: String, commentID: String) async throws {
+  func addComment(postID: String, text: String, commentID: String, mentions: [String]) async throws {
     sent.append((text, commentID))
     if let sendHandler { try await sendHandler() }
     if fails { throw FakeError() }

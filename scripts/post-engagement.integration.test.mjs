@@ -199,9 +199,11 @@ test('comments reconcile out-of-order deletion, duplicates and moderation remova
   const uid = await profile();
   const ref = await post(uid, null, { commentCount: 99, commentsCount: 99 });
   const event = context(ref.id, { commentId: 'c1' }, 'repeated-comment');
+  // A replayed event still carries its snapshot; this one holds no comment data.
+  const replayed = { data: () => undefined };
   await handlers.onPostCommentDeleted.run({}, event);
-  await handlers.onPostCommentCreated.run({}, event);
-  await handlers.onPostCommentCreated.run({}, event);
+  await handlers.onPostCommentCreated.run(replayed, event);
+  await handlers.onPostCommentCreated.run(replayed, event);
   const count = (n) => async () =>
     waitFor(
       async () => (await ref.get()).data(),
@@ -220,7 +222,7 @@ test('comments reconcile out-of-order deletion, duplicates and moderation remova
   });
   await count(1)();
   await comment.delete();
-  await handlers.onPostCommentCreated.run({}, event);
+  await handlers.onPostCommentCreated.run(replayed, event);
   await count(0)();
   await comment.set({
     postId: ref.id,

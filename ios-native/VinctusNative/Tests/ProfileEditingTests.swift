@@ -162,4 +162,32 @@ final class ProfileConnectionViewModelTests: XCTestCase {
     XCTAssertFalse(vm.isOpeningConversation)
     XCTAssertNil(vm.messageError)
   }
+
+  func testShowsNoNewMessagesWhenTheyClosedNewChats() async {
+    let chat = FakeChatRepo()
+    chat.acceptsNewMessages = false
+    let vm = ProfileConnectionViewModel(userID: "u2", chatRepo: chat, contentRepo: FakeProfileContentRepo())
+
+    await vm.checkMessagesOpen(allowsNewMessages: true)
+    XCTAssertFalse(vm.messagesClosed, "A profile that allows messages is never checked")
+
+    await vm.checkMessagesOpen(allowsNewMessages: false)
+    XCTAssertTrue(vm.messagesClosed)
+
+    chat.acceptsNewMessages = true
+    await vm.checkMessagesOpen(allowsNewMessages: false)
+    XCTAssertFalse(vm.messagesClosed, "They follow you, or you already have a chat")
+  }
+
+  func testARefusedChatTurnsIntoTheNoNewMessagesNotice() async {
+    let chat = FakeChatRepo()
+    chat.acceptsNewMessages = false
+    let vm = ProfileConnectionViewModel(userID: "u2", chatRepo: chat, contentRepo: FakeProfileContentRepo())
+
+    await vm.openConversation()
+
+    XCTAssertTrue(vm.messagesClosed)
+    XCTAssertNil(vm.openedConversationID)
+    XCTAssertNil(vm.messageError)
+  }
 }

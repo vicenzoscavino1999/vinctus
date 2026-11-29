@@ -31,6 +31,7 @@ const mockGetUserContributions = vi.fn();
 const mockCreateContribution = vi.fn();
 const mockDeleteContribution = vi.fn();
 const mockUpdateContributionFile = vi.fn();
+const mockCanOpenDirectConversation = vi.fn();
 
 const mockAuthUser = {
   uid: 'user_1',
@@ -61,6 +62,10 @@ vi.mock('@/shared/lib/compression', () => ({
   compressToWebp: vi.fn(),
 }));
 
+vi.mock('@/features/presence/components/PresenceLabel', () => ({
+  default: () => null,
+}));
+
 vi.mock('@/features/posts/components/ProfilePostsGrid', () => ({
   default: () => <div data-testid="profile-posts-grid" />,
 }));
@@ -88,6 +93,8 @@ vi.mock('@/features/profile/api', () => ({
   deleteContribution: (...args: unknown[]) => mockDeleteContribution(...args),
   updateContributionFile: (...args: unknown[]) => mockUpdateContributionFile(...args),
   getOrCreateDirectConversation: vi.fn(),
+  canOpenDirectConversation: (...args: unknown[]) => mockCanOpenDirectConversation(...args),
+  isDirectMessagesClosedError: () => false,
 }));
 
 describe('Perfiles y seguidores flows', () => {
@@ -376,6 +383,40 @@ describe('Perfiles y seguidores flows', () => {
       expect(mockUnblockUser).toHaveBeenCalledWith('user_1', 'user_blocked');
       expect(screen.getByRole('button', { name: 'Seguir' })).toBeInTheDocument();
     });
+  });
+
+  it('UserProfilePage shows "No recibe mensajes nuevos" instead of Mensaje when they closed new chats', async () => {
+    mockGetUserProfile.mockResolvedValue({
+      uid: 'user_closed',
+      displayName: 'Bea',
+      photoURL: null,
+      bio: null,
+      role: null,
+      location: null,
+      accountVisibility: 'public',
+      allowDirectMessages: false,
+      followersCount: 0,
+      followingCount: 0,
+      postsCount: 0,
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+    });
+    mockIsUserBlocked.mockResolvedValueOnce(false);
+    mockGetFollowStatus.mockResolvedValueOnce({ status: 'following', isMutual: false });
+    mockCanOpenDirectConversation.mockResolvedValueOnce(false);
+
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/user/user_closed']}>
+          <Routes>
+            <Route path="/user/:userId" element={<UserProfilePage />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText('No recibe mensajes nuevos')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mensaje/ })).not.toBeInTheDocument();
+    expect(mockCanOpenDirectConversation).toHaveBeenCalledWith('user_1', 'user_closed', false);
   });
 
   it('UserProfilePage allows blocking with confirmation and reporting another user profile', async () => {

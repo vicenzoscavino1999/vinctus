@@ -19,7 +19,7 @@ vi.mock('@/shared/lib/firestore', () => ({
     allowDirectMessages: true,
     showOnlineStatus: true,
     showLastActive: true,
-    allowFriendRequests: true,
+    showInSearch: true,
     blockedUsers: [],
   },
   getUserSettings: vi.fn(),
@@ -46,7 +46,7 @@ describe('settings api queries', () => {
       allowDirectMessages: true,
       showOnlineStatus: true,
       showLastActive: true,
-      allowFriendRequests: true,
+      showInSearch: true,
       blockedUsers: [],
     });
   });

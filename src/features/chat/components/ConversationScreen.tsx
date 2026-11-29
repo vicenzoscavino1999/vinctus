@@ -115,6 +115,11 @@ export default function ConversationScreen({
         conversation={conversation}
         title={title}
         photoURL={photoURL}
+        otherUid={
+          conversation.type === 'direct'
+            ? (conversation.memberIds?.find((memberId) => memberId !== uid) ?? null)
+            : null
+        }
         onBack={onBack}
         onOpenDetails={openDetails}
       />

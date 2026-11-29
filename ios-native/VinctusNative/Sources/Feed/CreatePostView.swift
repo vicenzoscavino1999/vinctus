@@ -9,6 +9,7 @@ struct CreatePostView: View {
   @State private var selectedPhotos: [PhotosPickerItem] = []
   @State private var importingDocuments = false
   @State private var confirmingDiscard = false
+  @StateObject private var mentions = MentionSuggestionsModel()
   @Environment(\.scenePhase) private var scenePhase
 
   init(repo: CreatePostRepo, groupID: String? = nil, categoryID: String? = nil) {
@@ -65,7 +66,7 @@ struct CreatePostView: View {
 
           ZStack(alignment: .topLeading) {
             if vm.draftText.isEmpty {
-              Text("¿Qué quieres compartir?")
+              Text("¿Qué quieres compartir? Usa @ para mencionar a alguien")
                 .font(.body)
                 .foregroundStyle(VinctusTokens.Color.textMuted)
                 .padding(.top, 8)
@@ -76,10 +77,15 @@ struct CreatePostView: View {
               .scrollContentBackground(.hidden)
               .disabled(!vm.draftLoaded || vm.isDiscardingDraft)
               .frame(minHeight: 180)
-              .onChange(of: vm.draftText) { _, _ in
+              .onChange(of: vm.draftText) { _, text in
                 vm.clearFeedbackIfNeeded()
+                mentions.update(text: text, selfUID: FirebaseApp.app() != nil ? Auth.auth().currentUser?.uid : nil)
               }
               .accessibilityLabel("Texto de la publicación")
+          }
+          MentionSuggestionsList(model: mentions) { user in
+            vm.draftText = mentions.pick(user, in: vm.draftText)
+            vm.mentionPicks = mentions.picks
           }
           if vm.remainingCharacters < vm.characterLimit / 5 {
             Text("\(vm.remainingCharacters)")

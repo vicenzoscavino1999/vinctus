@@ -74,12 +74,61 @@ private struct ProfileBodyView: View {
     return isOwnProfile || profile.accountVisibility == .public || followStatus == .following
   }
 
+  /// Mensaje, or "No recibe mensajes nuevos" when they only accept new chats from people they
+  /// follow (Ajustes > Permitir mensajes directos off) and you have no chat with them yet.
+  @ViewBuilder
+  private var messageAction: some View {
+    if connection.messagesClosed {
+      HStack(spacing: 6) {
+        Image(systemName: "bubble.left.and.exclamationmark.bubble.right")
+        Text("No recibe mensajes nuevos")
+          .font(.footnote.weight(.medium))
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+      }
+      .frame(maxWidth: .infinity)
+      .frame(height: 40)
+      .foregroundStyle(VinctusTokens.Color.textMuted)
+      .overlay(
+        RoundedRectangle(cornerRadius: VinctusTokens.Radius.sm, style: .continuous)
+          .stroke(VinctusTokens.Color.textMuted.opacity(0.25), lineWidth: 1)
+      )
+      .accessibilityElement(children: .combine)
+    } else {
+      Button {
+        Task { await connection.openConversation() }
+      } label: {
+        HStack(spacing: 6) {
+          if connection.isOpeningConversation {
+            ProgressView()
+              .controlSize(.small)
+          } else {
+            Image(systemName: "bubble.left.fill")
+          }
+          Text("Mensaje")
+            .font(.subheadline.weight(.semibold))
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 40)
+        .foregroundStyle(VinctusTokens.Color.textPrimary)
+        .background(VinctusTokens.Color.surface2)
+        .clipShape(RoundedRectangle(cornerRadius: VinctusTokens.Radius.sm, style: .continuous))
+      }
+      .buttonStyle(.plain)
+      .disabled(connection.isOpeningConversation)
+    }
+  }
+
   var body: some View {
     ScrollViewReader { proxy in
     ScrollView {
       VStack(spacing: VinctusTokens.Spacing.lg) {
         if let profile = vm.profile {
-          ProfileHeader(profile: profile, isOwnProfile: isOwnProfile)
+          ProfileHeader(
+            profile: profile,
+            isOwnProfile: isOwnProfile,
+            presenceUID: isOwnProfile || blockedUsers.isBlocked(userID) ? nil : userID
+          )
           ProfileStatsBar(profile: profile, canOpenLists: canViewContent(profile)) { followList = $0 }
           actions(profile)
           content(profile)
@@ -241,27 +290,10 @@ private struct ProfileBodyView: View {
             }
           )
 
-          Button {
-            Task { await connection.openConversation() }
-          } label: {
-            HStack(spacing: 6) {
-              if connection.isOpeningConversation {
-                ProgressView()
-                  .controlSize(.small)
-              } else {
-                Image(systemName: "bubble.left.fill")
-              }
-              Text("Mensaje")
-                .font(.subheadline.weight(.semibold))
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 40)
-            .foregroundStyle(VinctusTokens.Color.textPrimary)
-            .background(VinctusTokens.Color.surface2)
-            .clipShape(RoundedRectangle(cornerRadius: VinctusTokens.Radius.sm, style: .continuous))
-          }
-          .buttonStyle(.plain)
-          .disabled(connection.isOpeningConversation)
+          messageAction
+        }
+        .task(id: profile.allowsDirectMessages) {
+          await connection.checkMessagesOpen(allowsNewMessages: profile.allowsDirectMessages)
         }
 
         if let messageError = connection.messageError {

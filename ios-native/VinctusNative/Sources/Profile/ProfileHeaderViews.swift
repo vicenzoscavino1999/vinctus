@@ -4,6 +4,8 @@ import SwiftUI
 struct ProfileHeader: View {
   let profile: UserProfile
   var isOwnProfile: Bool = true
+  /// Whose "En línea" / "Activo hace…" to show under the name (someone else's, not blocked).
+  var presenceUID: String?
 
   var body: some View {
     VStack(spacing: 8) {
@@ -20,6 +22,10 @@ struct ProfileHeader: View {
         .font(VinctusTokens.Typography.brandTitle(size: 26))
         .foregroundStyle(VinctusTokens.Color.textPrimary)
         .multilineTextAlignment(.center)
+
+      if let presenceUID {
+        PresenceText(uid: presenceUID, font: .footnote)
+      }
 
       // Role, username and visibility on one quiet line.
       HStack(spacing: 6) {
