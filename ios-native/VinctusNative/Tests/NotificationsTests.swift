@@ -171,15 +171,18 @@ final class NotificationsFeedTests: XCTestCase {
   func testMentionsSayWhereAndStayOneRowEach() {
     let inPost = ActivityNotification(id: "m1", data: [
       "type": "mention", "fromUid": "ana", "fromUserName": "Ana", "postId": "p1", "commentId": NSNull(),
+      "createdAt": now.addingTimeInterval(-60),
     ])
     let inComment = ActivityNotification(id: "m2", data: [
       "type": "mention", "fromUid": "ana", "fromUserName": "Ana", "postId": "p1", "commentId": "c1",
+      "createdAt": now.addingTimeInterval(-120),
     ])
     XCTAssertEqual(inPost?.kind, .mention)
     XCTAssertNil(inPost?.commentID)
     XCTAssertEqual(inComment?.commentID, "c1")
 
-    let sections = NotificationsFeed.group([inPost!, inComment!], now: Date(), calendar: calendar)
+    // Newest first: the mention in the post is a minute newer.
+    let sections = NotificationsFeed.group([inComment!, inPost!], now: now, calendar: calendar)
     XCTAssertEqual(sections.first?.groups.map(NotificationsFeed.sentence), [
       "Ana te mencionó en una publicación",
       "Ana te mencionó en un comentario",
