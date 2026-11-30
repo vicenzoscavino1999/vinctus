@@ -424,8 +424,8 @@ private struct StoryMediaView: View {
         ) { event in
           player.youtube(event, storyID: story.id)
         }
-        // YouTube's own loading screen stays under the video's picture until it plays.
-        StoryBackdrop(url: URL(string: "https://i.ytimg.com/vi/\(videoID)/hqdefault.jpg"), sharp: true)
+        // YouTube's own loading screen stays under a soft copy of the video's picture until it plays.
+        StoryBackdrop(url: URL(string: "https://i.ytimg.com/vi/\(videoID)/hqdefault.jpg"))
           .opacity(player.mediaState == .playing ? 0 : 1)
           .animation(.easeOut(duration: 0.25), value: player.mediaState)
           .allowsHitTesting(false)
@@ -466,7 +466,7 @@ private struct StoryPhoto: View {
   var body: some View {
     ZStack {
       if let image {
-        StoryFramedImage(image: Image(uiImage: image))
+        StoryFramedImage(image: image)
           .transition(.opacity)
       }
     }
@@ -486,42 +486,58 @@ private struct StoryPhoto: View {
   }
 }
 
-/// A picture shown whole, over a blurred, darker copy that fills the rest of the frame.
+/// A photo in the story frame. When its shape is close to the screen's it fills the frame,
+/// trimming a little at the edges like phone stories do; otherwise it is shown whole over a
+/// blurred, darker copy that fills the rest.
 private struct StoryFramedImage: View {
-  let image: Image
+  let image: UIImage
 
   var body: some View {
-    ZStack {
-      SwiftUI.Color.clear
-        .overlay {
-          image.resizable().scaledToFill()
-            .blur(radius: 40)
-            .opacity(0.55)
+    GeometryReader { proxy in
+      let picture = Image(uiImage: image)
+      ZStack {
+        if StoryFraming.fills(imageSize: image.size, frame: proxy.size) {
+          picture.resizable().scaledToFill()
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
+        } else {
+          SwiftUI.Color.clear
+            .overlay {
+              picture.resizable().scaledToFill()
+                .blur(radius: 40)
+                .opacity(0.55)
+            }
+            .clipped()
+          picture.resizable().scaledToFit()
         }
-        .clipped()
-      image.resizable().scaledToFit()
+      }
+      .frame(width: proxy.size.width, height: proxy.size.height)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+enum StoryFraming {
+  /// A photo fills the frame when that trims at most 15% of it.
+  static func fills(imageSize: CGSize, frame: CGSize) -> Bool {
+    guard imageSize.width > 0, imageSize.height > 0, frame.width > 0, frame.height > 0 else { return false }
+    let imageRatio = imageSize.width / imageSize.height
+    let frameRatio = frame.width / frame.height
+    return min(imageRatio, frameRatio) / max(imageRatio, frameRatio) >= 0.85
   }
 }
 
 /// The preview picture of a YouTube Short, while the player gets ready.
 private struct StoryBackdrop: View {
   let url: URL?
-  var sharp = false
   @State private var image: UIImage?
 
   var body: some View {
     ZStack {
       SwiftUI.Color.black
       if let image {
-        if sharp {
-          StoryFramedImage(image: Image(uiImage: image))
-        } else {
-          SwiftUI.Color.clear
-            .overlay { Image(uiImage: image).resizable().scaledToFill().blur(radius: 40).opacity(0.5) }
-            .clipped()
-        }
+        SwiftUI.Color.clear
+          .overlay { Image(uiImage: image).resizable().scaledToFill().blur(radius: 40).opacity(0.5) }
+          .clipped()
       }
     }
     .task(id: url) {

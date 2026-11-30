@@ -220,6 +220,16 @@ final class StoryPlayerTests: XCTestCase {
     defaults.removePersistentDomain(forName: "StoryPlayerTests.vm")
   }
 
+  // MARK: Framing
+
+  func testPhotosCloseToTheScreenShapeFillItAndOthersShowWhole() {
+    let phone = CGSize(width: 390, height: 760)
+    XCTAssertTrue(StoryFraming.fills(imageSize: CGSize(width: 1080, height: 1920), frame: phone))
+    XCTAssertFalse(StoryFraming.fills(imageSize: CGSize(width: 1920, height: 1080), frame: phone))
+    XCTAssertFalse(StoryFraming.fills(imageSize: CGSize(width: 1000, height: 1000), frame: phone))
+    XCTAssertFalse(StoryFraming.fills(imageSize: .zero, frame: phone))
+  }
+
   // MARK: Words
 
   func testWhatTheViewerSays() {
