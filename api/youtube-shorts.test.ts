@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRateLimitStore } from './lib/rateLimit.js';
-import handler, { __resetYouTubeShortsCache } from './youtube-shorts';
+import handler, { __resetYouTubeShortsCache, buildSearchTerms } from './youtube-shorts';
 
 interface MockResponseResult {
   headers: Record<string, string>;
@@ -25,6 +25,20 @@ function createReq(options?: {
     query,
     socket: { remoteAddress: ip },
   } as unknown as VercelRequest;
+}
+
+function youtubeResponse(items: unknown[]): Response {
+  return {
+    json: vi.fn(async () => ({ items })),
+    ok: true,
+    status: 200,
+    statusText: 'OK',
+    text: vi.fn(async () => ''),
+  } as unknown as Response;
+}
+
+function searchedParams(fetchMock: ReturnType<typeof vi.fn>, call: number): URLSearchParams {
+  return new URL(String(fetchMock.mock.calls[call]?.[0])).searchParams;
 }
 
 function createRes(result: MockResponseResult): VercelResponse {
@@ -209,5 +223,80 @@ describe('api/youtube-shorts', () => {
         ],
       }),
     );
+  });
+
+  it('turns the list of topics into alternatives, because YouTube requires every word', () => {
+    expect(buildSearchTerms('shorts ciencia tecnologia musica historia naturaleza filosofia')).toBe(
+      'ciencia|tecnologia|musica|historia|naturaleza|filosofia',
+    );
+    expect(buildSearchTerms('Shorts Ciencia ciencia #shorts')).toBe('ciencia');
+    expect(buildSearchTerms('shorts')).toBe('#shorts');
+    expect(buildSearchTerms('gatos|perros')).toBe('gatos|perros');
+    expect(buildSearchTerms('ciencia -politica')).toBe('ciencia -politica');
+    expect(buildSearchTerms('a b c d e f g h i j').split('|')).toHaveLength(8);
+  });
+
+  it('searches the topics as alternatives, by relevance and in Spanish', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        youtubeResponse([{ id: { videoId: 'dQw4w9WgXcQ' }, snippet: { title: 'Short' } }]),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
+    await handler(createReq({ query: { q: 'shorts ciencia historia' } }), createRes(result));
+
+    expect(result.statusCode).toBe(200);
+    const params = searchedParams(fetchMock, 0);
+    expect(params.get('q')).toBe('ciencia|historia');
+    expect(params.get('order')).toBe('relevance');
+    expect(params.get('relevanceLanguage')).toBe('es');
+    expect(params.get('videoDuration')).toBe('short');
+    expect(result.payload).toEqual(expect.objectContaining({ query: 'shorts ciencia historia' }));
+  });
+
+  it('falls back to any short when the topics find nothing', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(youtubeResponse([]))
+      .mockResolvedValueOnce(
+        youtubeResponse([{ id: { videoId: 'dQw4w9WgXcQ' }, snippet: { title: 'Short' } }]),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
+    await handler(createReq({ query: { q: 'shorts ciencia' } }), createRes(result));
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(searchedParams(fetchMock, 1).get('q')).toBe('#shorts');
+    expect((result.payload as { items?: unknown[] }).items).toHaveLength(1);
+    expect((result.payload as { ttlSeconds?: number }).ttlSeconds).toBe(259200);
+  });
+
+  it('keeps an empty answer only a few minutes', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(youtubeResponse([]));
+    vi.stubGlobal('fetch', fetchMock);
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+
+    const first: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
+    await handler(createReq({ query: { q: 'shorts ciencia' } }), createRes(first));
+    expect(first.statusCode).toBe(200);
+    expect((first.payload as { items?: unknown[] }).items).toEqual([]);
+    expect((first.payload as { ttlSeconds?: number }).ttlSeconds).toBe(600);
+    expect(first.headers['Cache-Control']).toContain('s-maxage=600');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const soon: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
+    await handler(createReq({ query: { q: 'shorts ciencia' } }), createRes(soon));
+    expect(soon.headers['X-YouTube-Shorts-Cache']).toBe('HIT');
+
+    clock.mockReturnValue(start + 11 * 60 * 1000);
+    const later: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
+    await handler(createReq({ query: { q: 'shorts ciencia' } }), createRes(later));
+    expect(later.headers['X-YouTube-Shorts-Cache']).toBe('MISS');
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    clock.mockRestore();
   });
 });
