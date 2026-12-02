@@ -99,6 +99,14 @@ export default function UserSearchPage() {
         </section>
       )}
 
+      {search.isSearching && search.groupLoadFailed && (
+        <div className="mt-6 flex items-center justify-between gap-3">
+          <p className="text-sm text-neutral-400">No se pudieron cargar los grupos.</p>
+          <button type="button" className="text-sm text-brand-gold" onClick={search.retrySearch}>
+            Reintentar grupos
+          </button>
+        </div>
+      )}
       {search.isSearching && search.matchingGroups.length > 0 && (
         <section aria-label="Grupos encontrados" className="mt-10">
           <h2 className={sectionTitle}>Grupos</h2>

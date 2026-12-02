@@ -30,7 +30,8 @@ final class PushIntegrationTests: EmulatorTestCase {
     let taken = try await tokenData(token)
     XCTAssertEqual(taken?["uid"] as? String, bruno.uid)
 
-    await repo.delete(token: token)
+    let deleted = await repo.delete(token: token)
+    XCTAssertTrue(deleted)
     // Gone: reading it finds nothing (or the rules refuse a document that isn't there).
     let afterDelete = (try? await tokenData(token)) ?? nil
     XCTAssertNil(afterDelete)

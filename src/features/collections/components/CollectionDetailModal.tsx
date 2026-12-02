@@ -259,17 +259,6 @@ const CollectionDetailDialog = ({
         contentType: itemType === 'file' ? (uploadedFile?.contentType ?? null) : null,
         storagePath: itemType === 'file' ? (uploadedFile?.path ?? null) : null,
       });
-
-      if (!isMountedRef.current) return;
-      setTitle('');
-      setUrl('');
-      setText('');
-      setFile(null);
-      setUploadProgress(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      onItemCreated?.();
-      setReloadToken((previous) => previous + 1);
-      showToast('Elemento agregado', 'success');
     } catch (submitError) {
       console.error('Error creating collection item:', submitError);
       if (uploadedFile) {
@@ -282,11 +271,23 @@ const CollectionDetailDialog = ({
       if (isMountedRef.current) {
         setFormError('No se pudo agregar el elemento.');
       }
+      return;
     } finally {
       if (isMountedRef.current) {
         setIsSubmitting(false);
       }
     }
+
+    if (!isMountedRef.current) return;
+    setTitle('');
+    setUrl('');
+    setText('');
+    setFile(null);
+    setUploadProgress(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    onItemCreated?.();
+    setReloadToken((previous) => previous + 1);
+    showToast('Elemento agregado', 'success');
   };
 
   const handleDeleteItem = async (item: CollectionItemRead) => {

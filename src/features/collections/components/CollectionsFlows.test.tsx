@@ -186,5 +186,18 @@ describe('Collections flows', () => {
     expect(mockDeleteCollectionFile).toHaveBeenCalledWith(
       'collections/user_1/col_files/item_x/paper.pdf',
     );
+
+    // The same file succeeds on retry, but the subsequent list read fails.
+    mockDeleteCollectionFile.mockClear();
+    mockCreateCollectionItem.mockResolvedValueOnce('item_x');
+    mockGetCollectionItems.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
+    expect(await screen.findByText('No se pudieron cargar los elementos.')).toBeInTheDocument();
+    expect(screen.queryByText('No se pudo agregar el elemento.')).not.toBeInTheDocument();
+    expect(mockDeleteCollectionFile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() =>
+      expect(screen.queryByText('No se pudieron cargar los elementos.')).not.toBeInTheDocument(),
+    );
   });
 });

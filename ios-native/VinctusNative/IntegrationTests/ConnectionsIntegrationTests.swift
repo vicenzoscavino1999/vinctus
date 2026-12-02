@@ -1,3 +1,4 @@
+import FirebaseFirestore
 import XCTest
 @testable import VinctusNative
 
@@ -77,6 +78,18 @@ final class ConnectionsIntegrationTests: EmulatorTestCase {
     try await repo.leaveEncounter(encounterID: encounterID, uid: guest.uid)
     let guestLeft = try await repo.isAttending(encounterID: encounterID, uid: guest.uid)
     XCTAssertFalse(guestLeft)
+    try await signIn(extra)
+    try await repo.joinEncounter(encounterID: encounterID, uid: extra.uid)
+
+    try await signIn(host)
+    try await Firestore.firestore().collection(FirestoreCollections.events).document(encounterID)
+      .updateData(["visibility": "private", "updatedAt": FieldValue.serverTimestamp()])
+    try await signIn(extra)
+    let reserved = try await repo.fetchUpcomingEncounters(limit: 30)
+    XCTAssertTrue(reserved.contains { $0.id == encounterID && !$0.isPublic })
+    try await signIn(guest)
+    let afterLeaving = try await repo.fetchUpcomingEncounters(limit: 30)
+    XCTAssertFalse(afterLeaving.contains { $0.id == encounterID })
 
     try await signIn(host)
     try await repo.deleteEncounter(encounterID: encounterID)

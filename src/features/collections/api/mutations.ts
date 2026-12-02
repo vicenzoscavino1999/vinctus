@@ -129,9 +129,11 @@ export const createCollectionItem = async (
     contentType: normalizeNullableText(safeInput.contentType),
     storagePath: normalizeNullableText(safeInput.storagePath),
   };
-  return runWrite('collections.createCollectionItem', () =>
-    createCollectionItemRaw(safeUid, safeCollectionId, normalizedInput),
-  );
+  try {
+    return await createCollectionItemRaw(safeUid, safeCollectionId, normalizedInput);
+  } catch (error) {
+    throw toAppError(error, { operation: 'collections.createCollectionItem' });
+  }
 };
 
 export const deleteCollectionItem = async (

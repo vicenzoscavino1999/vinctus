@@ -13,7 +13,7 @@
 
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
-import { FieldValue, type DocumentData } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, type DocumentData } from 'firebase-admin/firestore';
 import {
   inferQueuePriority,
   inferQueueSource,
@@ -155,8 +155,8 @@ export const editEncounter = functions.https.onCall(async (data, context) => {
       capacity: data.capacity,
       visibility: data.visibility,
       coverUrl: data.coverUrl,
-      startAt: admin.firestore.Timestamp.fromMillis(data.startAt),
-      endAt: data.endAt === null ? null : admin.firestore.Timestamp.fromMillis(data.endAt),
+      startAt: Timestamp.fromMillis(data.startAt),
+      endAt: data.endAt === null ? null : Timestamp.fromMillis(data.endAt),
       updatedAt: FieldValue.serverTimestamp(),
     });
   });

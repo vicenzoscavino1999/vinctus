@@ -297,7 +297,6 @@ final class FirebaseConnectionsRepo: ConnectionsRepo {
   func fetchRequestedCollaborationIDs(uid: String) async throws -> Set<String> {
     let snapshot = try await db().collection(FirestoreCollections.collaborationRequests)
       .whereField("fromUid", isEqualTo: uid)
-      .limit(to: 50)
       .getDocuments()
     var ids = Set<String>()
     for doc in snapshot.documents {
@@ -403,8 +402,15 @@ final class FirebaseConnectionsRepo: ConnectionsRepo {
 
     let slot = [collaboration.id, author.uid, String(existing.documents.count)].joined(separator: "\n")
     let id = SHA256.hash(data: Data(slot.utf8)).map { String(format: "%02x", $0) }.joined()
-    try await db.collection(FirestoreCollections.collaborationRequests).document(id)
-      .setData(Self.requestPayload(to: collaboration, from: author, message: message))
+    let request = db.collection(FirestoreCollections.collaborationRequests).document(id)
+    do {
+      try await request.setData(Self.requestPayload(to: collaboration, from: author, message: message))
+    } catch where FirestoreValue.isPermissionDenied(error) {
+      if let snapshot = try? await request.getDocument(source: .server),
+         let data = snapshot.data(), data["fromUid"] as? String == author.uid,
+         data["collaborationId"] as? String == collaboration.id, data["status"] as? String == "pending" { return }
+      throw error
+    }
   }
 
   // MARK: Encounters

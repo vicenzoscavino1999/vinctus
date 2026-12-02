@@ -118,9 +118,11 @@ export const sendCollaborationRequest = async (input: {
     fromUserName: normalizeNullableText(safeInput.fromUserName),
     fromUserPhoto: safeInput.fromUserPhoto ?? null,
   };
-  return runWrite('collaborations.sendCollaborationRequest', () =>
-    sendCollaborationRequestRaw(normalizedInput),
-  );
+  try {
+    return await sendCollaborationRequestRaw(normalizedInput);
+  } catch (error) {
+    throw toAppError(error, { operation: 'collaborations.sendCollaborationRequest' });
+  }
 };
 
 export const deleteCollaboration = async (

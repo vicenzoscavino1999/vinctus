@@ -55,6 +55,7 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<PersonResult[]>([]);
   const [suggested, setSuggested] = useState<PersonResult[]>([]);
+  const [groupLoadFailed, setGroupLoadFailed] = useState(false);
   const [groups, setGroups] = useState<FirestoreGroup[]>([]);
   const [searching, setSearching] = useState(false);
   const [loadingSuggested, setLoadingSuggested] = useState(true);
@@ -72,7 +73,10 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
         uid: currentUid,
         ids: getBlockedUsers(currentUid)
           .then((ids) => new Set(ids))
-          .catch(() => new Set<string>()),
+          .catch((error) => {
+            if (blocked.current?.uid === currentUid) blocked.current = null;
+            throw error;
+          }),
       };
     }
     return blocked.current.ids;
@@ -108,9 +112,15 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
     let active = true;
     getSearchableGroups()
       .then((items) => {
-        if (active) setGroups(items);
+        if (active) {
+          setGroups(items);
+          setGroupLoadFailed(false);
+        }
       })
-      .catch((error) => console.error('Error loading groups for search:', error));
+      .catch((error) => {
+        console.error('Error loading groups for search:', error);
+        if (active) setGroupLoadFailed(true);
+      });
     return () => {
       active = false;
     };
@@ -355,6 +365,7 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
     results,
     suggested,
     matchingGroups,
+    groupLoadFailed,
     searching,
     loadingSuggested,
     searchError,

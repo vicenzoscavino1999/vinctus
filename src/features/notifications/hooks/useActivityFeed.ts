@@ -75,8 +75,10 @@ export function useActivityFeed(uid: string, blocked: BlockedUsers) {
         loadingMoreRef.current = true;
         setLoadingMore(true);
       }
+      let blocksLoaded = false;
       try {
         const blockedSet = await (refreshBlocked ? blocked.refresh() : blocked.get());
+        blocksLoaded = true;
         if (!more && (refreshBlocked || mentionsOnlyRef.current === null)) {
           const onlyMentions = await getMentionsOnly(uid);
           if (current !== request.current) return;
@@ -108,7 +110,12 @@ export function useActivityFeed(uid: string, blocked: BlockedUsers) {
       } catch (error) {
         if (current !== request.current) return;
         console.error('Error loading activity:', error);
-        if (more) toast.current('No se pudieron cargar más notificaciones.', 'error');
+        if (!blocksLoaded) {
+          setItems([]);
+          setHasMore(false);
+          setCursor(null);
+          setStatus('error');
+        } else if (more) toast.current('No se pudieron cargar más notificaciones.', 'error');
         else setStatus((previous) => (previous === 'ready' ? previous : 'error'));
       } finally {
         if (more) {

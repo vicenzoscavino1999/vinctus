@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDocFromServer,
   getDocs,
   limit,
   orderBy,
@@ -208,18 +209,37 @@ export async function sendCollaborationRequest(input: {
   );
   const requestRef = doc(db, COLLECTIONS.collaborationRequests, id);
   trackFirestoreWrite('firestore.setDoc');
-  await setDoc(requestRef, {
-    collaborationId: input.collaborationId,
-    collaborationTitle: input.collaborationTitle,
-    fromUid: input.fromUid,
-    toUid: input.toUid,
-    status: 'pending',
-    message: input.message,
-    fromUserName: input.fromUserName,
-    fromUserPhoto: input.fromUserPhoto,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
+  try {
+    await setDoc(requestRef, {
+      collaborationId: input.collaborationId,
+      collaborationTitle: input.collaborationTitle,
+      fromUid: input.fromUid,
+      toUid: input.toUid,
+      status: 'pending',
+      message: input.message,
+      fromUserName: input.fromUserName,
+      fromUserPhoto: input.fromUserPhoto,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    if (
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === 'permission-denied'
+    ) {
+      const saved = await getDocFromServer(requestRef).catch(() => null);
+      const data = saved?.data();
+      if (
+        data?.fromUid === input.fromUid &&
+        data.collaborationId === input.collaborationId &&
+        data.status === 'pending'
+      )
+        return requestRef.id;
+    }
+    throw error;
+  }
 
   return requestRef.id;
 }
@@ -251,12 +271,12 @@ export async function deleteCollaboration(
 
 export async function getSentCollaborationRequestIds(
   uid: string,
-  limitCount: number = SMALL_LIST_LIMIT,
+  limitCount?: number,
 ): Promise<string[]> {
   const q = query(
     collection(db, COLLECTIONS.collaborationRequests),
     where('fromUid', '==', uid),
-    limit(limitCount),
+    ...(limitCount ? [limit(limitCount)] : []),
   );
   const snapshot = await getDocs(q);
   trackFirestoreRead('firestore.getDocs', snapshot.size);

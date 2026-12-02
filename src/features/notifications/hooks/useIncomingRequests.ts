@@ -113,6 +113,7 @@ export function useIncomingRequests(uid: string, blocked: BlockedUsers) {
   useEffect(() => {
     toast.current = showToast;
   });
+  const latest = useRef({ followers: 0, groups: 0, collaboration: 0 });
   const [state, setState] = useState(initialState);
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -128,17 +129,22 @@ export function useIncomingRequests(uid: string, blocked: BlockedUsers) {
       const blockedResult = refreshBlocked ? blocked.refresh() : blocked.get();
       await Promise.all(
         kinds.map(async (kind) => {
+          const generation = ++latest.current[kind];
+          let blocksLoaded = false;
           try {
             const blockedSet = await blockedResult;
+            blocksLoaded = true;
             const items = (await fetchKind(kind, uid)).filter(
               (request) => !blockedSet.has(request.fromUid),
             );
+            if (generation !== latest.current[kind]) return;
             setState((previous) => ({ ...previous, [kind]: { items, status: 'ready' } }));
           } catch (error) {
+            if (generation !== latest.current[kind]) return;
             console.error(`Error loading ${kind} requests:`, error);
             setState((previous) => ({
               ...previous,
-              [kind]: { ...previous[kind], status: 'error' },
+              [kind]: { items: blocksLoaded ? previous[kind].items : [], status: 'error' },
             }));
           }
         }),

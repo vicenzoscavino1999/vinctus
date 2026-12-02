@@ -56,12 +56,15 @@ export const getPendingCollaborationRequests = async (
 
 export const getSentCollaborationRequestIds = async (
   uid: string,
-  limitCount: number = 50,
+  limitCount?: number,
 ): Promise<string[]> => {
   const safeUid = validate(uidSchema, uid, { field: 'uid' });
-  const safeLimitCount = validate(collaborationPageLimitSchema, safeLimit(limitCount, 50), {
-    field: 'limitCount',
-  });
+  const safeLimitCount =
+    limitCount === undefined
+      ? undefined
+      : validate(collaborationPageLimitSchema, safeLimit(limitCount, 50), {
+          field: 'limitCount',
+        });
   return runRead('collaborations.getSentCollaborationRequestIds', () =>
     getSentCollaborationRequestIdsRaw(safeUid, safeLimitCount),
   );

@@ -11,17 +11,18 @@ export type BlockedUsers = {
 export function useBlockedUsers(uid: string): BlockedUsers {
   const [blocked] = useState<BlockedUsers>(() => {
     let pending: Promise<Set<string>> | null = null;
-    const fetchBlocked = () =>
-      getBlockedUsers(uid)
-        .then((ids) => new Set(ids))
+    let cached: Set<string> | null = null;
+    const refresh = () =>
+      (pending ??= getBlockedUsers(uid)
+        .then((ids) => (cached = new Set(ids)))
         .catch((error: unknown) => {
-          pending = null;
+          cached = null;
           throw error;
-        });
-    return {
-      get: () => (pending ??= fetchBlocked()),
-      refresh: () => (pending = fetchBlocked()),
-    };
+        })
+        .finally(() => {
+          pending = null;
+        }));
+    return { get: () => pending ?? (cached ? Promise.resolve(cached) : refresh()), refresh };
   });
   return blocked;
 }
