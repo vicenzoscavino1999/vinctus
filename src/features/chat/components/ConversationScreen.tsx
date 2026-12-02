@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type FormEvent,
-} from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/auth';
 import type { ConversationRead, MessageRead } from '@/features/chat/api';
@@ -77,7 +70,9 @@ export default function ConversationScreen({
 
   const [highlightMessageId, setHighlightMessageId] = useState<string | null>(null);
   // "Limpiar chat local" (in the details) hides the messages up to a moment on this device.
-  const [clearRevision, refreshCleared] = useState(0);
+  const [clearedAt, setClearedAt] = useState(() =>
+    uid ? loadClearedConversations(uid)[conversationId] : undefined,
+  );
 
   // A search result in the details asks to jump to a message once it is loaded.
   useEffect(() => {
@@ -107,10 +102,6 @@ export default function ConversationScreen({
     void outbox.send(user.uid, conversationId, undefined, user.displayName, user.photoURL);
   };
 
-  const clearedAt = useMemo(
-    () => (uid ? loadClearedConversations(uid)[conversationId] : undefined),
-    [uid, conversationId, clearRevision],
-  );
   const visibleMessages = messages.filter(
     (message) =>
       !blockedUsers.has(message.senderId) &&
@@ -166,7 +157,7 @@ export default function ConversationScreen({
         onRestoreChatLocal={() => {
           if (!uid) return;
           restoreConversationLocally(uid, conversationId);
-          refreshCleared((value) => value + 1);
+          setClearedAt(undefined);
         }}
         isGroup={conversation.type === 'group'}
       />

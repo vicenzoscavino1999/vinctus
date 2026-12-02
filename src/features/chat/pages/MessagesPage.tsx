@@ -52,7 +52,7 @@ export default function MessagesPage() {
   if (active) {
     return (
       <ConversationScreen
-        key={active.id}
+        key={JSON.stringify([user?.uid, active.id])}
         conversation={active}
         title={inbox.nameOf(active)}
         photoURL={inbox.photoOf(active)}
