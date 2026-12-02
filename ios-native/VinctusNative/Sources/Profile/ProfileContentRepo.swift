@@ -360,7 +360,6 @@ final class FirebaseProfileContentRepo: ProfileContentRepo {
     let snapshot = try await db.collection(FirestoreCollections.users).document(uid)
       .collection(FirestoreSubcollections.savedArenaDebates)
       .order(by: "createdAt", descending: true)
-      .limit(to: 20)
       .getDocuments()
     return snapshot.documents.map { document in
       let data = document.data()

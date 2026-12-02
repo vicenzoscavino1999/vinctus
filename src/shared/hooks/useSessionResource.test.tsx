@@ -1,6 +1,10 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { clearSessionResources, useSessionResource } from './useSessionResource';
+import {
+  clearSessionResources,
+  invalidateSessionResource,
+  useSessionResource,
+} from './useSessionResource';
 
 afterEach(() => clearSessionResources());
 
@@ -51,4 +55,23 @@ it('keeps the error until a reload succeeds', async () => {
   await waitFor(() => expect(screen.getByTestId('value-c')).toHaveTextContent('error'));
   await act(async () => screen.getByText('reload c').click());
   await waitFor(() => expect(screen.getByTestId('value-c')).toHaveTextContent('back'));
+});
+
+it('discards an in-flight block list when the user changes a block', async () => {
+  let finishOld!: (value: string) => void;
+  const load = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finishOld = resolve;
+        }),
+    )
+    .mockResolvedValueOnce('after block');
+  render(<Probe id="race" load={load} />);
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+  act(() => invalidateSessionResource('test:race'));
+  await waitFor(() => expect(screen.getByTestId('value-race')).toHaveTextContent('after block'));
+  await act(async () => finishOld('before block'));
+  expect(screen.getByTestId('value-race')).toHaveTextContent('after block');
 });

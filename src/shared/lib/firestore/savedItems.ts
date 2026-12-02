@@ -233,12 +233,12 @@ export const isArenaDebateSaved = async (debateId: string, uid: string): Promise
  */
 export const getSavedArenaDebates = async (
   uid: string,
-  limitCount = 20,
+  limitCount: number | null = 20,
 ): Promise<SavedArenaDebateRead[]> => {
   const q = query(
     collection(db, COLLECTIONS.users, uid, SUBCOLLECTIONS.savedArenaDebates),
     orderBy('createdAt', 'desc'),
-    limit(limitCount),
+    ...(limitCount === null ? [] : [limit(limitCount)]),
   );
   const snapshot = await getDocs(q);
   trackFirestoreRead('firestore.getDocs', snapshot.size);

@@ -326,6 +326,25 @@ final class CollectionsIntegrationTests: EmulatorTestCase {
     XCTAssertTrue(folders.contains { $0.name == "Carpeta 0" })
   }
 
+  func testEmptyNewFoldersDoNotHideTheOnlyRecentNote() async throws {
+    _ = try await makeUser("Notas")
+    let repo = FirebaseCollectionsRepo()
+    try await repo.createCollection(name: "Ideas", icon: .notes)
+    let folders = try await repo.fetchCollections()
+    let folder = try XCTUnwrap(folders.first)
+    var note = NewCollectionItem()
+    note.kind = .note
+    note.title = "Recordatorio"
+    note.text = "Llamar mañana"
+    try await repo.addItem(note, to: folder)
+    for index in 0..<13 {
+      try await repo.createCollection(name: "Vacía \(index)", icon: .folder)
+    }
+    let recent = try await repo.fetchRecentItems(limit: 6)
+    XCTAssertEqual(recent.map(\.item.title), ["Recordatorio"])
+    XCTAssertEqual(recent.first?.collectionID, folder.id)
+  }
+
   func testCreateFillEditAndDeleteACollection() async throws {
     _ = try await makeUser("Ana")
     let repo = FirebaseCollectionsRepo()

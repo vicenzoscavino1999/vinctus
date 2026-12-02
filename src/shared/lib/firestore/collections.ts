@@ -344,59 +344,42 @@ const mapCollectionItem = (
   } as CollectionItemRead;
 };
 
-/**
- * Fetches recent items directly across the user's own most-recently-updated
- * collections (avoiding unpermitted collectionGroup scans) and resolves each
- * item's live collection name so renamed folders stay up to date.
- */
+/** Folder updates (including renames) do not order the items inside them. */
 export async function getRecentCollectionItems(
   uid: string,
   limitCount: number = SMALL_LIST_LIMIT,
 ): Promise<CollectionItemRead[]> {
   const safeLimit = Math.min(SMALL_LIST_LIMIT, Math.max(1, Math.floor(limitCount)));
-  const collectionSnap = await getDocs(
-    query(
-      collection(db, COLLECTIONS.users, uid, SUBCOLLECTIONS.collections),
-      orderBy('updatedAt', 'desc'),
-      limit(Math.min(Math.max(safeLimit * 2, 12), 24)),
-    ),
-  );
-  trackFirestoreRead('firestore.getDocs', collectionSnap.size);
+  const folders = await getDocs(collection(db, COLLECTIONS.users, uid, SUBCOLLECTIONS.collections));
+  trackFirestoreRead('firestore.getDocs', folders.size);
+  const docs = folders.docs;
+  const batchSize = 12;
+  let recent: CollectionItemRead[] = [];
+  let failedFolders = 0;
+  let lastError: unknown;
 
-  if (collectionSnap.empty) return [];
-
-  const settled = await Promise.allSettled(
-    collectionSnap.docs.map(async (colDoc) => {
-      const liveName =
-        typeof colDoc.data().name === 'string' && colDoc.data().name.trim().length > 0
-          ? colDoc.data().name.trim()
-          : undefined;
-      const itemsRef = collection(
-        db,
-        COLLECTIONS.users,
-        uid,
-        SUBCOLLECTIONS.collections,
-        colDoc.id,
-        SUBCOLLECTIONS.items,
-      );
-      const snap = await getDocs(query(itemsRef, orderBy('createdAt', 'desc'), limit(safeLimit)));
-      trackFirestoreRead('firestore.getDocs', snap.size);
-      return snap.docs.map((itemDoc) => mapCollectionItem(itemDoc, liveName));
-    }),
-  );
-
-  const fulfilled = settled.filter(
-    (result): result is PromiseFulfilledResult<CollectionItemRead[]> =>
-      result.status === 'fulfilled',
-  );
-  if (fulfilled.length === 0) {
-    const firstRejected = settled.find(
-      (result): result is PromiseRejectedResult => result.status === 'rejected',
+  for (let start = 0; start < docs.length; start += batchSize) {
+    const results = await Promise.allSettled(
+      docs.slice(start, start + batchSize).map(async (folder) => {
+        const items = collection(folder.ref, SUBCOLLECTIONS.items);
+        const snap = await getDocs(query(items, orderBy('createdAt', 'desc'), limit(safeLimit)));
+        trackFirestoreRead('firestore.getDocs', snap.size);
+        const name = folder.data().name;
+        return snap.docs.map((item) =>
+          mapCollectionItem(item, typeof name === 'string' && name.trim() ? name : undefined),
+        );
+      }),
     );
-    throw firstRejected?.reason ?? new Error('No se pudieron cargar elementos recientes.');
+    for (const result of results) {
+      if (result.status === 'fulfilled') recent.push(...result.value);
+      else {
+        failedFolders += 1;
+        lastError = result.reason;
+      }
+    }
+    recent.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    recent = recent.slice(0, safeLimit);
   }
-
-  const merged = fulfilled.flatMap((result) => result.value);
-  merged.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  return merged.slice(0, safeLimit);
+  if (failedFolders > 0 && failedFolders === docs.length) throw lastError;
+  return recent;
 }

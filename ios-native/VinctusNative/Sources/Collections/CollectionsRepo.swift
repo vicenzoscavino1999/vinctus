@@ -399,24 +399,6 @@ final class FirebaseCollectionsRepo: CollectionsRepo {
     try await newestItems(collectionID: collectionID, limit: nil)
   }
 
-  /// The most recently updated folders, for "Recientes".
-  func recentFolders(limit: Int) async throws -> [UserCollection] {
-    let snapshot = try await collectionsRef()
-      .order(by: "updatedAt", descending: true)
-      .limit(to: limit)
-      .getDocuments()
-    return snapshot.documents.map { document in
-      let data = document.data()
-      return UserCollection(
-        id: document.documentID,
-        name: FirestoreValue.string(data["name"]) ?? "Colección",
-        icon: CollectionIcon.from(data["icon"] as? String),
-        itemCount: max(FirestoreValue.int(data["itemCount"]) ?? 0, 0),
-        updatedAt: FirestoreValue.date(data["updatedAt"]) ?? Date()
-      )
-    }
-  }
-
   func newestItems(collectionID: String, limit: Int?) async throws -> [CollectionItem] {
     var query = try collectionsRef().document(collectionID).collection(FirestoreSubcollections.items)
       .order(by: "createdAt", descending: true)

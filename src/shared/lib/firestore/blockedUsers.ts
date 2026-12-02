@@ -11,6 +11,7 @@ import {
   type FieldValue,
 } from 'firebase/firestore';
 import { trackFirestoreRead, trackFirestoreWrite } from '@/shared/lib/devMetrics';
+import { invalidateSessionResource } from '@/shared/hooks/useSessionResource';
 import { db } from '@/shared/lib/firebase';
 import { COLLECTIONS, SUBCOLLECTIONS } from '@/shared/lib/firestore/firestoreContract';
 
@@ -61,6 +62,7 @@ export async function blockUser(currentUid: string, blockedUid: string): Promise
   );
 
   await batch.commit();
+  invalidateSessionResource(`blocked:${currentUid}`);
 
   // Outside the batch so a denied cleanup can't undo the block (a batch is all-or-nothing):
   // - the blocked user's following edge needs the rule that lets the followed user remove it
@@ -81,6 +83,7 @@ export async function unblockUser(currentUid: string, blockedUid: string): Promi
   if (!currentUid || !blockedUid || currentUid === blockedUid) return;
   trackFirestoreWrite('firestore.deleteDoc');
   await deleteDoc(doc(db, COLLECTIONS.users, currentUid, SUBCOLLECTIONS.blockedUsers, blockedUid));
+  invalidateSessionResource(`blocked:${currentUid}`);
 }
 
 export async function isUserBlocked(currentUid: string, otherUid: string): Promise<boolean> {

@@ -1,22 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/auth';
 import ConversationScreen from '@/features/chat/components/ConversationScreen';
 import InboxView from '@/features/chat/components/InboxView';
 import { useInbox } from '@/features/chat/hooks/useInbox';
-import { ConversationOutbox } from '@/features/chat/lib/ConversationOutbox';
+import type { ConversationOutbox } from '@/features/chat/lib/ConversationOutbox';
 
 /**
  * Mensajes. `?conversation=<id>` opens that conversation; without it, the inbox. The data lives in
- * useInbox; the outbox lives here, so drafts and sends survive going back to the list.
+ * useInbox. The signed-in shell owns the outbox across navigation.
  */
-export default function MessagesPage() {
+export default function MessagesPage({ outbox }: { outbox: ConversationOutbox }) {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get('conversation');
   const inbox = useInbox(uid, selectedId);
-  const [outbox] = useState(() => new ConversationOutbox());
 
   const select = useCallback(
     (conversationId: string) => {

@@ -132,10 +132,10 @@ export async function isArenaDebateLiked(debateId: string, uid: string): Promise
 
 export async function getSavedArenaDebates(
   uid: string,
-  limitCount: number = 20,
+  limitCount: number | null = 20,
 ): Promise<SavedArenaDebate[]> {
   const safeUid = uid.trim();
   if (!safeUid) return [];
-  const safeLimitCount = safeLimit(limitCount, 20);
+  const safeLimitCount = limitCount === null ? null : safeLimit(limitCount, 20);
   return (await getSavedArenaDebatesRaw(safeUid, safeLimitCount)) as SavedArenaDebate[];
 }

@@ -16,6 +16,7 @@ type Entry = {
   state: SessionResourceState<unknown>;
   fetchedAt: number;
   inFlight: Promise<void> | null;
+  generation: number;
   listeners: Set<() => void>;
 };
 
@@ -25,7 +26,7 @@ const entries = new Map<string, Entry>();
 const entryFor = (key: string): Entry => {
   let entry = entries.get(key);
   if (!entry) {
-    entry = { state: IDLE, fetchedAt: 0, inFlight: null, listeners: new Set() };
+    entry = { state: IDLE, fetchedAt: 0, inFlight: null, generation: 0, listeners: new Set() };
     entries.set(key, entry);
   }
   return entry;
@@ -40,18 +41,21 @@ const refresh = (key: string, load: () => Promise<unknown>): Promise<void> => {
   const entry = entryFor(key);
   if (entry.inFlight) return entry.inFlight;
   publish(entry, { ...entry.state, loading: true });
+  const generation = entry.generation;
   const run = load().then(
     (data) => {
+      if (entry.generation !== generation) return;
       entry.fetchedAt = Date.now();
       publish(entry, { data, error: null, loading: false });
     },
     (error: unknown) => {
+      if (entry.generation !== generation) return;
       // Keep what was already shown; the error lets the section offer a retry.
       publish(entry, { data: entry.state.data, error, loading: false });
     },
   );
   entry.inFlight = run.finally(() => {
-    entry.inFlight = null;
+    if (entry.generation === generation) entry.inFlight = null;
   });
   return entry.inFlight;
 };
@@ -88,6 +92,7 @@ export function useSessionResource<T>(
     [key],
   );
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const generation = key ? entryFor(key).generation : 0;
 
   useEffect(() => {
     if (!key) return;
@@ -96,13 +101,23 @@ export function useSessionResource<T>(
     if (stale && !entry.inFlight) {
       void refresh(key, () => loadRef.current());
     }
-  }, [key, maxAgeMs]);
+  }, [key, maxAgeMs, generation]);
 
   const reload = useCallback(() => {
     if (key) void refresh(key, () => loadRef.current());
   }, [key]);
 
   return { ...state, reload };
+}
+
+/** Discard an outdated read even if it is still in flight. Mounted consumers fetch it again. */
+export function invalidateSessionResource(key: string): void {
+  const entry = entries.get(key);
+  if (!entry) return;
+  entry.generation += 1;
+  entry.fetchedAt = 0;
+  entry.inFlight = null;
+  publish(entry, IDLE);
 }
 
 /** Drops cached data whose key starts with `prefix` (everything without one). For sign-out and tests. */

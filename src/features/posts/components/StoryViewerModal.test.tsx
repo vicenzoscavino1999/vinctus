@@ -63,6 +63,7 @@ describe('StoryViewerModal', () => {
 
     expect(screen.getByText('Ana')).toBeInTheDocument();
     expect(screen.queryByText('Beto')).not.toBeInTheDocument();
+    fireEvent.load(screen.getByAltText('Historia'));
 
     act(() => {
       vi.advanceTimersByTime(5100);
@@ -79,12 +80,18 @@ describe('StoryViewerModal', () => {
       <StoryViewerModal isOpen groups={makeGroups()} onClose={onClose} onStorySeen={onStorySeen} />,
     );
 
+    act(() => vi.advanceTimersByTime(7000));
+    expect(onStorySeen).not.toHaveBeenCalled();
+    expect(screen.getByText('Ana')).toBeInTheDocument();
+    fireEvent.load(screen.getByAltText('Historia'));
     expect(onStorySeen).toHaveBeenCalledWith('story-1');
 
     act(() => {
       vi.advanceTimersByTime(5100);
     });
 
+    expect(onStorySeen).not.toHaveBeenCalledWith('story-2');
+    fireEvent.load(screen.getByAltText('Historia'));
     expect(onStorySeen).toHaveBeenCalledWith('story-2');
 
     act(() => {

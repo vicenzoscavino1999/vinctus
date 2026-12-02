@@ -131,6 +131,10 @@ struct StoryViewer: View {
           switch phase {
           case .success(let image):
             image.resizable().scaledToFit()
+              .task(id: story.id) {
+                vm.markSeen(story)
+                await advance(after: Self.photoDuration)
+              }
           case .failure:
             Label("No se pudo cargar la historia", systemImage: "exclamationmark.triangle")
               .foregroundStyle(.white)
@@ -138,6 +142,7 @@ struct StoryViewer: View {
             ProgressView().tint(.white)
           }
         }
+        .id(story.id)
       case .video:
         if let player {
           VideoPlayer(player: player)
@@ -264,13 +269,14 @@ struct StoryViewer: View {
   /// Shorts don't advance on their own: the person is watching or controlling the video.
   private func play() async {
     guard let story else { return }
-    vm.markSeen(story)
     progress = 0
     player?.pause()
     player = nil
+    if story.mediaType == .image { return } // AsyncImage starts the timer when the photo appears.
+    vm.markSeen(story)
     if story.isYouTubeShort { return }
 
-    var duration = Self.photoDuration
+    var duration: Double = 15
     if story.mediaType == .video, let url = URL(string: story.mediaURL) {
       let item = AVPlayerItem(url: url)
       let newPlayer = AVPlayer(playerItem: item)
@@ -287,13 +293,17 @@ struct StoryViewer: View {
       }
     }
 
-    while progress < 1 {
+    await advance(after: duration)
+  }
+
+  private func advance(after duration: Double) async {
+    while !Task.isCancelled && progress < 1 {
       try? await Task.sleep(nanoseconds: UInt64(Self.tick * 1_000_000_000))
       if Task.isCancelled { return }
       if isPaused { continue }
       progress += Self.tick / duration
     }
-    next()
+    if !Task.isCancelled { next() }
   }
 
   private func next() {

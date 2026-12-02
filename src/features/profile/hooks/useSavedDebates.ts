@@ -23,7 +23,7 @@ export function useSavedDebates(userId: string | null) {
     setError(null);
     setLoading(true);
     try {
-      const data = await getSavedArenaDebates(userId, 20);
+      const data = await getSavedArenaDebates(userId, null);
       if (current === request.current) setDebates(data);
     } catch (loadError) {
       if (current !== request.current) return;

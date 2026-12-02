@@ -11,16 +11,12 @@ struct RecentCollectionItem: Identifiable, Hashable {
 }
 
 extension CollectionsRepo {
-  /// Default for repos without a cheaper query: the newest items of the most recently updated
-  /// folders.
   func fetchRecentItems(limit: Int) async throws -> [RecentCollectionItem] {
     let folders = try await fetchCollections()
-      .sorted { $0.updatedAt > $1.updatedAt }
-      .prefix(6)
     var recents: [RecentCollectionItem] = []
     for folder in folders {
       guard let items = try? await fetchItems(collectionID: folder.id) else { continue }
-      recents += items.prefix(limit).map {
+      recents += items.sorted { $0.createdAt > $1.createdAt }.prefix(limit).map {
         RecentCollectionItem(item: $0, collectionID: folder.id, collectionName: folder.name)
       }
     }
@@ -29,23 +25,25 @@ extension CollectionsRepo {
 }
 
 extension FirebaseCollectionsRepo {
-  /// Like the web's `getRecentCollectionItems`: the most recently updated folders (up to 24), the
-  /// newest items of each, merged by date. A folder that fails to load is skipped.
   func fetchRecentItems(limit: Int) async throws -> [RecentCollectionItem] {
     let safeLimit = max(1, min(limit, 12))
-    let folders = try await recentFolders(limit: min(max(safeLimit * 2, 12), 24))
-    // The folders are asked at the same time; one that fails is skipped (like Promise.allSettled).
-    let recents = await withTaskGroup(of: [RecentCollectionItem].self) { group in
-      for folder in folders {
-        group.addTask {
-          let items = (try? await self.newestItems(collectionID: folder.id, limit: safeLimit)) ?? []
-          return items.map { RecentCollectionItem(item: $0, collectionID: folder.id, collectionName: folder.name) }
+    let folders = try await fetchCollections()
+    let batchSize = 12
+    var recents: [RecentCollectionItem] = []
+    for start in stride(from: 0, to: folders.count, by: batchSize) {
+      try Task.checkCancellation()
+      let batch = folders[start..<min(start + batchSize, folders.count)]
+      await withTaskGroup(of: [RecentCollectionItem].self) { group in
+        for folder in batch {
+          group.addTask {
+            let items = (try? await self.newestItems(collectionID: folder.id, limit: safeLimit)) ?? []
+            return items.map { RecentCollectionItem(item: $0, collectionID: folder.id, collectionName: folder.name) }
+          }
         }
+        for await items in group { recents += items }
       }
-      var all: [RecentCollectionItem] = []
-      for await batch in group { all += batch }
-      return all
+      recents = Array(recents.sorted { $0.item.createdAt > $1.item.createdAt }.prefix(safeLimit))
     }
-    return Array(recents.sorted { $0.item.createdAt > $1.item.createdAt }.prefix(safeLimit))
+    return recents
   }
 }

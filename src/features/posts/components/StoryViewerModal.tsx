@@ -91,6 +91,7 @@ const StoryViewerModalContent = ({
 
   const [activeGroupIndex, setActiveGroupIndex] = useState(safeInitialGroupIndex);
   const [activeStoryIndex, setActiveStoryIndex] = useState(safeStartStoryIndex);
+  const [loadedPhotoId, setLoadedPhotoId] = useState<string | null>(null);
   const [progressPct, setProgressPct] = useState(0);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -120,7 +121,7 @@ const StoryViewerModalContent = ({
   const activeStories = activeGroup?.stories ?? [];
   const clampedStoryIndex = Math.min(activeStoryIndex, Math.max(activeStories.length - 1, 0));
   const activeStory = activeStories[clampedStoryIndex] ?? null;
-  const shouldAutoAdvance = activeStory?.mediaType === 'image';
+  const shouldAutoAdvance = activeStory?.mediaType === 'image' && loadedPhotoId === activeStory.id;
   const isPaused =
     isConfirmingDelete ||
     isDeleting ||
@@ -138,6 +139,7 @@ const StoryViewerModalContent = ({
 
   useEffect(() => {
     elapsedMsRef.current = 0;
+    setLoadedPhotoId(null);
     setProgressPct(0);
     setIsConfirmingDelete(false);
     setDeleteError(null);
@@ -267,9 +269,10 @@ const StoryViewerModalContent = ({
   ]);
 
   useEffect(() => {
-    if (!activeStory || !onStorySeen) return;
+    if (!activeStory || !onStorySeen || (activeStory.mediaType === 'image' && !shouldAutoAdvance))
+      return;
     onStorySeen(activeStory.id);
-  }, [activeStory, onStorySeen]);
+  }, [activeStory, onStorySeen, shouldAutoAdvance]);
 
   useEffect(() => {
     if (!activeStory || !shouldAutoAdvance || isPaused) return;
@@ -560,6 +563,7 @@ const StoryViewerModalContent = ({
               key={activeStory.id}
               src={activeStory.mediaUrl}
               alt="Historia"
+              onLoad={() => setLoadedPhotoId(activeStory.id)}
               onError={() => setMediaLoadErrorStoryId(activeStory.id)}
               className="w-full h-full object-contain"
             />

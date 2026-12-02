@@ -104,7 +104,7 @@ function AppContent() {
 
   return (
     <Suspense fallback={<PageLoader />}>
-      <AuthenticatedAppShell />
+      <AuthenticatedAppShell key={user.uid} />
     </Suspense>
   );
 }

@@ -11,6 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 
+import { ConversationOutbox } from '@/features/chat/lib/ConversationOutbox';
 import Header from '@/app/routes/Header';
 import { useAuth } from '@/app/providers/AuthContext';
 import {
@@ -238,6 +239,7 @@ const AppLayout = () => {
   const pathname = location.pathname;
   const { user } = useAuth();
   const userUid = user?.uid ?? null;
+  const [outbox] = useState(() => new ConversationOutbox());
   const [isCreatePostOpen, setIsCreatePostOpen] = useState(false);
   const [notificationBadge, setNotificationBadge] = useState<{
     uid: string;
@@ -418,7 +420,7 @@ const AppLayout = () => {
                 <Route path="/user/:userId" element={<UserProfilePage />} />
                 <Route path="/user/:userId/connections" element={<FollowListPage />} />
                 <Route path="/notifications" element={<NotificationsPage />} />
-                <Route path="/messages" element={<MessagesPage />} />
+                <Route path="/messages" element={<MessagesPage outbox={outbox} />} />
                 <Route
                   path="/messages/:conversationId/details"
                   element={<ConversationDetailsPage />}

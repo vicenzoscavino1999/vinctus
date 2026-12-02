@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { loadClearedConversations } from '@/features/chat/lib/clearedConversations';
 import { subscribeToMessages, type MessageRead } from '@/features/chat/api';
 
 /**
@@ -21,5 +22,9 @@ export function useRecentMessages(conversationId: string | null, uid: string | n
     }
   }, [conversationId, uid, key]);
 
-  return state.key === key ? state.messages : [];
+  if (state.key !== key || !uid || !conversationId) return [];
+  const clearedAt = loadClearedConversations(uid)[conversationId];
+  return clearedAt
+    ? state.messages.filter((message) => message.createdAt.getTime() > clearedAt)
+    : state.messages;
 }

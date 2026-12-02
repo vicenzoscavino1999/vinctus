@@ -1,10 +1,41 @@
 import FirebaseAuth
 import FirebaseFirestore
 import FirebaseStorage
+import SwiftUI
 import XCTest
 @testable import VinctusNative
 
 final class StoriesIntegrationTests: EmulatorTestCase {
+  @MainActor
+  func testOnlyDisplayedPhotosCountAsSeen() async throws {
+    let owner = try await makeUser("Fotos")
+    let repo = FirebaseStoriesRepo()
+    try await repo.publishImageStory(jpegData: Self.jpegData())
+    let groups = try await repo.fetchStoryGroups()
+    let original = try XCTUnwrap(groups.first(where: { $0.ownerID == owner.uid })?.stories.first)
+    let missing = Story(id: "missing", ownerID: owner.uid, ownerName: original.ownerName,
+      ownerPhotoURL: nil, mediaType: .image, mediaURL: "http://127.0.0.1:9199/missing-photo",
+      mediaPath: "", createdAt: Date(), expiresAt: original.expiresAt)
+    let group = StoryGroup(ownerID: owner.uid, ownerName: "Fotos", ownerPhotoURL: nil,
+      stories: [original, missing])
+    let vm = StoriesViewModel(repo: repo)
+    let viewer = StoryViewer(groups: [group], start: StoryViewerStart(groupIndex: 0), vm: vm)
+      .environmentObject(AuthViewModel(repo: AppRepos.auth()))
+      .environmentObject(BlockedUsersStore(repo: FirebaseModerationRepo()))
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = UIHostingController(rootView: viewer)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let deadline = Date().addingTimeInterval(15)
+    while !vm.seenStoryIDs.contains(original.id), Date() < deadline {
+      try await Task.sleep(nanoseconds: 100_000_000)
+    }
+    XCTAssertTrue(vm.seenStoryIDs.contains(original.id))
+    try await Task.sleep(nanoseconds: 6_500_000_000)
+    XCTAssertFalse(vm.seenStoryIDs.contains(missing.id))
+  }
+
   /// Regression: with an `in` query of several owners the read rule touched too many documents
   /// and Firestore rejected the whole query, so people following 4+ users saw no stories at all.
   func testStoriesShowWhenFollowingManyPeople() async throws {

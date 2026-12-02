@@ -43,6 +43,19 @@ final class AIIntegrationTests: EmulatorTestCase {
     }
   }
 
+  func testSavedDebatesIncludeBookmarksOlderThanTheTwentieth() async throws {
+    _ = try await makeUser("Debates")
+    let repo = FirebaseProfileContentRepo()
+    for index in 0..<21 {
+      try await repo.saveDebate(SavedDebate(
+        id: "saved_\(index)", topic: "Tema \(index)", personaA: "scientist", personaB: "philosopher",
+        summary: nil, winner: nil, createdAt: nil
+      ))
+    }
+    let saved = try await repo.fetchSavedDebates()
+    XCTAssertEqual(Set(saved.map(\.id)), Set((0..<21).map { "saved_\($0)" }))
+  }
+
   func testArenaPersonasAndUsageCallablesWorkAgainstFunctionsEmulator() async throws {
     _ = try await makeUser("Alice")
     let aiRepo = FirebaseAIRepo()

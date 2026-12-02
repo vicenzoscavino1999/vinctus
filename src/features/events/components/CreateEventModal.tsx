@@ -118,6 +118,11 @@ const CreateEventModal = ({
       return;
     }
 
+    if (startDate.getTime() <= Date.now()) {
+      setError('Elige una fecha de inicio que aún no haya pasado.');
+      return;
+    }
+
     const endDate = parseDate(endAt);
     if (endAt && !endDate) {
       setError('Ingresa una fecha de cierre valida.');

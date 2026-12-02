@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConversationRead, FirestoreGroup } from '@/features/chat/api';
+import { ConversationOutbox } from '@/features/chat/lib/ConversationOutbox';
 import MessagesPage from '@/features/chat/pages/MessagesPage';
 
 const now = Date.now();
@@ -54,7 +55,7 @@ const message = (text: string, senderId: string, minutesAgo: number, senderName?
 const renderPage = (path = '/messages') =>
   render(
     <MemoryRouter initialEntries={[path]}>
-      <MessagesPage />
+      <MessagesPage outbox={new ConversationOutbox()} />
     </MemoryRouter>,
   );
 
