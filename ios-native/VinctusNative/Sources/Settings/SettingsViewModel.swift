@@ -12,8 +12,10 @@ final class SettingsViewModel: ObservableObject {
 
   @Published private(set) var privacy = PrivacyChoices.default
   var accountVisibility: ProfileAccountVisibility { privacy.accountVisibility }
-  @Published private(set) var isLoadingPrivacy = false
-  @Published private(set) var isSavingPrivacy = false
+  @Published private(set) var privacyLoadedFor: String?
+  @Published private(set) var pendingPrivacy: Set<PrivacyControl> = []
+  @Published private(set) var failedPrivacy: Set<PrivacyControl> = []
+  private var savedPrivacy = PrivacyChoices.default
   @Published var privacyErrorMessage: String?
 
   @Published private(set) var isRevokingSessions = false
@@ -130,112 +132,63 @@ final class SettingsViewModel: ObservableObject {
   // MARK: Account Privacy & Security
 
   func refreshPrivacy(userID: String?) async {
+    if let userID, userID == privacyLoadedFor, !pendingPrivacy.isEmpty { return }
     privacyGeneration += 1
     let generation = privacyGeneration
+    privacyLoadedFor = nil
     privacyErrorMessage = nil
-    securityErrorMessage = nil
-    securityInfoMessage = nil
+    pendingPrivacy.removeAll()
+    failedPrivacy.removeAll()
+    privacy = .default
+    savedPrivacy = .default
 
-    guard let userID, !userID.isEmpty else {
-      privacy = .default
-      isLoadingPrivacy = false
-      return
-    }
-
-    isLoadingPrivacy = true
+    guard let userID, !userID.isEmpty else { return }
     do {
       let loaded = try await accountSecurityRepo.fetchPrivacyChoices(uid: userID)
       guard !Task.isCancelled, generation == privacyGeneration else { return }
+      savedPrivacy = loaded
       privacy = loaded
+      privacyLoadedFor = userID
     } catch {
       guard !Task.isCancelled, generation == privacyGeneration else { return }
-      AppLog.settings.error(
-        "privacy.refresh.failed errorType=\(AppLog.errorType(error), privacy: .public)"
-      )
+      AppLog.settings.error("privacy.refresh.failed errorType=\(AppLog.errorType(error), privacy: .public)")
       privacyErrorMessage = "No se pudo cargar la privacidad de tu cuenta."
     }
-    if generation == privacyGeneration {
-      isLoadingPrivacy = false
-    }
   }
 
-  func setAccountPrivate(_ isPrivate: Bool, userID: String?) async {
-    guard !isSavingPrivacy, !isLoadingPrivacy, privacyErrorMessage == nil else { return }
-    guard let userID, !userID.isEmpty else {
-      privacyErrorMessage = "Sesión no válida para actualizar privacidad."
-      return
-    }
-
-    let nextVisibility: ProfileAccountVisibility = isPrivate ? .private : .public
-    guard nextVisibility != accountVisibility else { return }
+  @discardableResult
+  func setPrivacy(_ control: PrivacyControl, enabled: Bool, userID: String?) -> Task<Void, Never>? {
+    guard let userID, userID == privacyLoadedFor, !pendingPrivacy.contains(control),
+          privacy[control] != enabled else { return nil }
 
     let generation = privacyGeneration
-    let previousVisibility = accountVisibility
-    privacy.accountVisibility = nextVisibility
-    isSavingPrivacy = true
-    securityErrorMessage = nil
-    securityInfoMessage = nil
-
-    do {
-      try await accountSecurityRepo.setAccountVisibility(uid: userID, visibility: nextVisibility)
-      guard generation == privacyGeneration else {
-        isSavingPrivacy = false
-        return
+    pendingPrivacy.insert(control)
+    failedPrivacy.remove(control)
+    privacy[control] = enabled
+    return Task {
+      do {
+        switch control {
+        case .account:
+          try await accountSecurityRepo.setAccountVisibility(uid: userID, visibility: enabled ? .private : .public)
+        case .choice(let choice):
+          try await accountSecurityRepo.setPrivacyChoice(uid: userID, choice: choice, enabled: enabled)
+        }
+        guard generation == privacyGeneration else { return }
+        savedPrivacy[control] = enabled
+        if control.isPresence {
+          NotificationCenter.default.post(
+            name: .presenceChoicesChanged, object: nil,
+            userInfo: ["showOnline": savedPrivacy.showOnlineStatus, "showLastActive": savedPrivacy.showLastActive]
+          )
+        }
+      } catch {
+        guard generation == privacyGeneration else { return }
+        privacy[control] = savedPrivacy[control]
+        failedPrivacy.insert(control)
+        AppLog.settings.error("privacy.update.failed errorType=\(AppLog.errorType(error), privacy: .public)")
       }
-      securityInfoMessage = isPrivate
-        ? "Tu cuenta ahora es privada."
-        : "Tu cuenta ahora es pública."
-    } catch {
-      guard generation == privacyGeneration else {
-        isSavingPrivacy = false
-        return
-      }
-      privacy.accountVisibility = previousVisibility
-      AppLog.settings.error(
-        "privacy.update.failed errorType=\(AppLog.errorType(error), privacy: .public)"
-      )
-      securityErrorMessage = "No se pudo guardar el cambio de privacidad."
+      pendingPrivacy.remove(control)
     }
-
-    isSavingPrivacy = false
-  }
-
-  /// One of the Privacidad switches, shown at once and put back if saving fails.
-  func setPrivacyChoice(_ choice: PrivacyChoice, enabled: Bool, userID: String?) async {
-    guard !isSavingPrivacy, !isLoadingPrivacy, privacyErrorMessage == nil else { return }
-    guard let userID, !userID.isEmpty else {
-      privacyErrorMessage = "Sesión no válida para actualizar privacidad."
-      return
-    }
-    guard privacy[choice] != enabled else { return }
-
-    let generation = privacyGeneration
-    privacy[choice] = enabled
-    isSavingPrivacy = true
-    securityErrorMessage = nil
-    securityInfoMessage = nil
-
-    do {
-      try await accountSecurityRepo.setPrivacyChoice(uid: userID, choice: choice, enabled: enabled)
-      if choice == .showOnlineStatus || choice == .showLastActive {
-        // The heartbeat rewrites presence/{uid} with the new choices right away.
-        NotificationCenter.default.post(
-          name: .presenceChoicesChanged,
-          object: nil,
-          userInfo: ["showOnline": privacy.showOnlineStatus, "showLastActive": privacy.showLastActive]
-        )
-      }
-    } catch {
-      if generation == privacyGeneration {
-        privacy[choice] = !enabled
-        securityErrorMessage = "No se pudo guardar el cambio de privacidad."
-      }
-      AppLog.settings.error(
-        "privacy.choice.failed errorType=\(AppLog.errorType(error), privacy: .public)"
-      )
-    }
-
-    isSavingPrivacy = false
   }
 
   func revokeOtherSessions(userID: String?) async {

@@ -8,15 +8,18 @@ struct PushSettingsSection: View {
   @ObservedObject private var registrar = PushRegistrar.shared
   @Environment(\.scenePhase) private var scenePhase
   @State private var message: String?
+  @State private var requestedValue: Bool?
 
   var body: some View {
     if registrar.isAvailable {
       Section {
         Toggle(
           isOn: Binding(
-            get: { registrar.isEnabled(for: userID) },
+            get: { requestedValue ?? registrar.isEnabled(for: userID) },
             set: { on in
-              guard let userID else { return }
+              guard let userID, requestedValue == nil else { return }
+              requestedValue = on
+              message = nil
               Task { await toggle(on, userID: userID) }
             }
           )
@@ -35,7 +38,7 @@ struct PushSettingsSection: View {
             }
           }
         }
-        .disabled(userID == nil || registrar.isBusy || registrar.isBlocked)
+        .disabled(userID == nil || requestedValue != nil || registrar.isBusy || registrar.isBlocked)
 
         if registrar.isBlocked {
           Button("Abrir Ajustes del iPhone") {
@@ -64,13 +67,14 @@ struct PushSettingsSection: View {
   }
 
   private var detail: String {
+    if let requestedValue { return requestedValue ? "Activando avisos…" : "Desactivando avisos…" }
     if registrar.isBlocked { return "Bloqueados en Ajustes del iPhone" }
     if registrar.isEnabled(for: userID) { return "Te llegan aunque Vinctus esté cerrado" }
     return "Actividad y mensajes, aunque Vinctus esté cerrado"
   }
 
   private func toggle(_ on: Bool, userID: String) async {
-    message = nil
+    defer { requestedValue = nil }
     switch await registrar.setEnabled(on, uid: userID) {
     case .on, .off:
       break

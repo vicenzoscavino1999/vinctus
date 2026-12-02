@@ -11,8 +11,8 @@ export const LEGAL_LINKS = {
     '/community-guidelines.html',
   ),
   supportPublicUrl: normalizeValue(import.meta.env.VITE_SUPPORT_URL, '/support.html'),
-  supportEmail: normalizeValue(import.meta.env.VITE_SUPPORT_EMAIL, 'support@vinctus.app'),
-  securityEmail: normalizeValue(import.meta.env.VITE_SECURITY_EMAIL, 'security@vinctus.app'),
+  supportEmail: normalizeValue(import.meta.env.VITE_SUPPORT_EMAIL, 'vicenzoscavino52@gmail.com'),
+  securityEmail: normalizeValue(import.meta.env.VITE_SECURITY_EMAIL, 'vicenzoscavino52@gmail.com'),
 } as const;
 
 export const LEGAL_COPY = {

@@ -155,12 +155,8 @@ service cloud.firestore {
     }
 
     function isKarmaFieldsUnchanged() {
-      return !request.resource.data.keys().hasAny(['reputation', 'karmaGlobal', 'karmaByInterest'])
-        || (
-          request.resource.data.reputation == resource.data.reputation
-          && request.resource.data.karmaGlobal == resource.data.karmaGlobal
-          && request.resource.data.karmaByInterest == resource.data.karmaByInterest
-        );
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['reputation', 'karmaGlobal', 'karmaByInterest']);
     }
 
     function isUserCountersValidOnCreate() {

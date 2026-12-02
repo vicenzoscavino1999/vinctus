@@ -41,36 +41,24 @@ final class FirebaseAccountSecurityRepo: AccountSecurityRepo {
   }
 
   func fetchAccountVisibility(uid: String) async throws -> ProfileAccountVisibility {
-    guard FirebaseApp.app() != nil else { throw AccountSecurityRepoError.firebaseNotConfigured }
-    guard Auth.auth().currentUser != nil else { throw AccountSecurityRepoError.userNotAuthenticated }
-
-    let db = self.db ?? Firestore.firestore()
-    let userSnap = try await db.collection(FirestoreCollections.users).document(uid).getDocument()
-    if
-      let data = userSnap.data(),
-      let settings = data["settings"] as? [String: Any],
-      let privacy = settings["privacy"] as? [String: Any],
-      let raw = privacy["accountVisibility"] as? String
-    {
-      return raw == ProfileAccountVisibility.private.rawValue ? .private : .public
-    }
-
-    let publicSnap = try await db.collection(FirestoreCollections.usersPublic).document(uid).getDocument()
-    if let raw = publicSnap.data()?["accountVisibility"] as? String {
-      return raw == ProfileAccountVisibility.private.rawValue ? .private : .public
-    }
-
-    return .public
+    let choices = try await fetchPrivacyChoices(uid: uid)
+    return choices.accountVisibility
   }
 
   func fetchPrivacyChoices(uid: String) async throws -> PrivacyChoices {
     guard FirebaseApp.app() != nil else { throw AccountSecurityRepoError.firebaseNotConfigured }
-    guard Auth.auth().currentUser != nil else { throw AccountSecurityRepoError.userNotAuthenticated }
+    guard Auth.auth().currentUser?.uid == uid else { throw AccountSecurityRepoError.userNotAuthenticated }
 
     let db = self.db ?? Firestore.firestore()
     let userSnap = try await db.collection(FirestoreCollections.users).document(uid).getDocument()
     let settings = userSnap.data()?["settings"] as? [String: Any]
-    return PrivacyChoices(privacy: settings?["privacy"] as? [String: Any])
+    let privacy = settings?["privacy"] as? [String: Any]
+    if let visibility = privacy?["accountVisibility"] as? String, ProfileAccountVisibility(rawValue: visibility) != nil,
+       privacy?["allowDirectMessages"] is Bool, privacy?["showInSearch"] is Bool {
+      return PrivacyChoices(privacy: privacy)
+    }
+    let mirror = try await db.collection(FirestoreCollections.usersPublic).document(uid).getDocument()
+    return PrivacyChoices(privacy: privacy, publicProfile: mirror.data())
   }
 
   /// Like `updatePrivacySettings` on the web: the private settings, plus the public copy of

@@ -82,6 +82,7 @@ struct SettingsView: View {
       }
 
       PushSettingsSection(userID: authVM.currentUserID)
+        .id(authVM.currentUserID)
 
       PrivacyChoicesSection(viewModel: viewModel, userID: authVM.currentUserID)
 
@@ -306,8 +307,10 @@ struct SettingsView: View {
     .task(id: authVM.currentUserID) {
       deleteConfirmationText = ""
       await viewModel.refreshConsent(userID: authVM.currentUserID)
-      await viewModel.refreshPrivacy(userID: authVM.currentUserID)
       await viewModel.refreshDeletionStatus(userID: authVM.currentUserID)
+    }
+    .task(id: authVM.currentUserID) {
+      await viewModel.refreshPrivacy(userID: authVM.currentUserID)
     }
     .task(id: viewModel.deletionStatus.status) {
       while !Task.isCancelled {

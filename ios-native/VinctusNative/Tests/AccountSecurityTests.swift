@@ -114,18 +114,28 @@ final class AccountSecuritySettingsTests: XCTestCase {
       accountSecurityRepo: securityRepo
     )
 
+    XCTAssertNil(vm.setPrivacy(.account, enabled: true, userID: "u1"), "Wait for stored settings")
     await vm.refreshPrivacy(userID: "u1")
     XCTAssertEqual(vm.accountVisibility, .public)
     XCTAssertNil(vm.privacyErrorMessage)
 
-    await vm.setAccountPrivate(true, userID: "u1")
+    let save = vm.setPrivacy(.account, enabled: true, userID: "u1")
+    XCTAssertEqual(vm.accountVisibility, .private, "The switch moves during the tap")
+    XCTAssertTrue(vm.pendingPrivacy.contains(.account))
+    XCTAssertNil(vm.setPrivacy(.account, enabled: false, userID: "u1"))
+    let searchSave = vm.setPrivacy(.choice(.showInSearch), enabled: false, userID: "u1")
+    XCTAssertFalse(vm.privacy.showInSearch, "Other switches can be changed during the save")
+    await vm.refreshPrivacy(userID: "u1")
+    await save?.value
+    await searchSave?.value
+    XCTAssertTrue(vm.pendingPrivacy.isEmpty)
     XCTAssertEqual(vm.accountVisibility, .private)
     XCTAssertEqual(securityRepo.updatedVisibilities, [.private])
 
     securityRepo.updateError = FakeError()
-    await vm.setAccountPrivate(false, userID: "u1")
+    await vm.setPrivacy(.account, enabled: false, userID: "u1")?.value
     XCTAssertEqual(vm.accountVisibility, .private)
-    XCTAssertEqual(vm.securityErrorMessage, "No se pudo guardar el cambio de privacidad.")
+    XCTAssertTrue(vm.failedPrivacy.contains(.account))
   }
 
   func testPrivacyChoicesLoadSaveAndRollBack() async {
@@ -142,15 +152,15 @@ final class AccountSecuritySettingsTests: XCTestCase {
     XCTAssertTrue(vm.privacy.showInSearch)
     XCTAssertFalse(vm.privacy.showLastActive)
 
-    await vm.setPrivacyChoice(.showInSearch, enabled: false, userID: "u1")
+    await vm.setPrivacy(.choice(.showInSearch), enabled: false, userID: "u1")?.value
     XCTAssertFalse(vm.privacy.showInSearch)
     XCTAssertEqual(securityRepo.savedChoices.map(\.0), [.showInSearch])
     XCTAssertEqual(securityRepo.savedChoices.map(\.1), [false])
 
     securityRepo.updateError = FakeError()
-    await vm.setPrivacyChoice(.allowDirectMessages, enabled: true, userID: "u1")
+    await vm.setPrivacy(.choice(.allowDirectMessages), enabled: true, userID: "u1")?.value
     XCTAssertFalse(vm.privacy.allowDirectMessages, "Put back when saving fails")
-    XCTAssertEqual(vm.securityErrorMessage, "No se pudo guardar el cambio de privacidad.")
+    XCTAssertTrue(vm.failedPrivacy.contains(.choice(.allowDirectMessages)))
   }
 
   func testPrivacyChoicesReadMissingValuesAsOnAndMirrorOnlyPublicOnes() {
