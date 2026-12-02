@@ -11,7 +11,7 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, runTransaction, setDoc, type Transaction } from 'firebase/firestore';
 import { appleProvider, googleProvider } from '@/shared/lib/firebase';
 
 const REDIRECT_PENDING_KEY = 'vinctus_auth_redirect_pending';
@@ -222,6 +222,9 @@ describe('AuthContext social sign-in', () => {
     vi.mocked(createUserWithEmailAndPassword).mockResolvedValueOnce({ user: newUser } as never);
     vi.mocked(updateProfile).mockResolvedValueOnce(undefined);
     vi.mocked(sendEmailVerification).mockRejectedValueOnce(authError('auth/too-many-requests'));
+    vi.mocked(runTransaction).mockImplementationOnce(async (_db, work) =>
+      work({ get: getDoc, set: setDoc } as unknown as Transaction),
+    );
     vi.mocked(getDoc).mockResolvedValueOnce({
       exists: () => false,
       data: () => undefined,

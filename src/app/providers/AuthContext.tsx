@@ -24,7 +24,7 @@ import {
   type User,
   type ConfirmationResult,
 } from 'firebase/auth';
-import { deleteField, doc, getDoc, setDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { deleteField, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { appleProvider, auth, googleProvider, db } from '@/shared/lib/firebase';
 import { trackAppCall, trackFirestoreRead, trackFirestoreWrite } from '@/shared/lib/devMetrics';
 import { COLLECTIONS } from '@/shared/lib/firestore/firestoreContract';
@@ -131,161 +131,174 @@ const LEGACY_DOTTED_SETTINGS_KEYS = ['settings.privacy', 'settings.notifications
 const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
   try {
     const userRef = doc(db, COLLECTIONS.users, firebaseUser.uid);
-    trackFirestoreRead('auth.ensureUserProfile.getUser');
-    const snapshot = await getDoc(userRef);
+    const publicRef = doc(db, COLLECTIONS.usersPublic, firebaseUser.uid);
+    await runTransaction(db, async (transaction) => {
+      trackFirestoreRead('auth.ensureUserProfile.getUser');
+      const snapshot = await transaction.get(userRef);
+      trackFirestoreRead('auth.ensureUserProfile.getUserPublic');
+      const publicSnapshot = await transaction.get(publicRef);
+      const mirror = publicSnapshot.data();
 
-    const authDisplayName = normalizeNullableString(firebaseUser.displayName);
-    const authPhotoURL = normalizeNullableString(firebaseUser.photoURL);
-    const displayName = authDisplayName;
-    const displayNameLowercase = displayName ? displayName.toLowerCase() : null;
-    const photoURL = authPhotoURL;
-    const email = firebaseUser.email ?? null;
-    const phoneNumber = firebaseUser.phoneNumber ?? null;
-    const defaultPrivacy = {
-      accountVisibility: 'public' as 'public' | 'private',
-      allowDirectMessages: true,
-      showOnlineStatus: true,
-      showLastActive: true,
-      showInSearch: true,
-      blockedUsers: [],
-    };
-    const defaultNotifications = {
-      pushEnabled: true,
-      emailEnabled: true,
-      mentionsOnly: false,
-      weeklyDigest: false,
-      productUpdates: true,
-    };
-
-    let accountVisibility: 'public' | 'private' = 'public';
-    // Mirrored to users_public at every sign-in so other people see the current choice.
-    let allowDirectMessages = true;
-    let showInSearch = true;
-    let resolvedDisplayName: string | null = displayName;
-    let resolvedDisplayNameLowercase: string | null = displayNameLowercase;
-    let resolvedPhotoURL: string | null = photoURL;
-
-    const isNewUser = !snapshot.exists();
-
-    if (isNewUser) {
-      trackFirestoreWrite('auth.ensureUserProfile.createUser');
-      await setDoc(userRef, {
-        uid: firebaseUser.uid,
-        displayName,
-        displayNameLowercase,
-        email,
-        photoURL,
-        phoneNumber,
-        reputation: 0,
-        karmaGlobal: 0,
-        karmaByInterest: {},
-        settings: {
-          privacy: defaultPrivacy,
-          notifications: defaultNotifications,
-        },
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      accountVisibility = defaultPrivacy.accountVisibility;
-    } else {
-      const data = snapshot.data() as {
-        displayName?: string | null;
-        displayNameLowercase?: string | null;
-        photoURL?: string | null;
-        email?: string | null;
-        phoneNumber?: string | null;
-        settings?: {
-          privacy?: {
-            accountVisibility?: string;
-            allowDirectMessages?: unknown;
-            showInSearch?: unknown;
-          };
-          notifications?: Record<string, unknown>;
-        };
+      const authDisplayName = normalizeNullableString(firebaseUser.displayName);
+      const authPhotoURL = normalizeNullableString(firebaseUser.photoURL);
+      const displayName = authDisplayName;
+      const displayNameLowercase = displayName ? displayName.toLowerCase() : null;
+      const photoURL = authPhotoURL;
+      const email = firebaseUser.email ?? null;
+      const phoneNumber = firebaseUser.phoneNumber ?? null;
+      const defaultPrivacy = {
+        accountVisibility:
+          mirror?.accountVisibility === 'private' ? ('private' as const) : ('public' as const),
+        allowDirectMessages: mirror?.allowDirectMessages !== false,
+        showOnlineStatus: true,
+        showLastActive: true,
+        showInSearch: mirror?.showInSearch !== false,
+        blockedUsers: [],
       };
-      const updates: Record<string, unknown> = {};
-      const storedDisplayName = normalizeNullableString(data.displayName);
-      const storedPhotoURL = normalizeNullableString(data.photoURL);
+      const defaultNotifications = {
+        pushEnabled: true,
+        emailEnabled: true,
+        mentionsOnly: false,
+        weeklyDigest: false,
+        productUpdates: true,
+      };
 
-      resolvedDisplayName = storedDisplayName ?? authDisplayName;
-      resolvedDisplayNameLowercase = resolvedDisplayName ? resolvedDisplayName.toLowerCase() : null;
-      resolvedPhotoURL = storedPhotoURL ?? authPhotoURL;
+      let accountVisibility = defaultPrivacy.accountVisibility;
+      let allowDirectMessages = defaultPrivacy.allowDirectMessages;
+      let showInSearch = defaultPrivacy.showInSearch;
+      let resolvedDisplayName: string | null = displayName;
+      let resolvedDisplayNameLowercase: string | null = displayNameLowercase;
+      let resolvedPhotoURL: string | null = photoURL;
 
-      if (!storedDisplayName && authDisplayName) {
-        updates.displayName = authDisplayName;
-        updates.displayNameLowercase = authDisplayName.toLowerCase();
-      } else if (
-        storedDisplayName &&
-        data.displayNameLowercase !== storedDisplayName.toLowerCase()
-      ) {
-        updates.displayNameLowercase = storedDisplayName.toLowerCase();
-      }
+      const isNewUser = !snapshot.exists();
 
-      if (!storedPhotoURL && authPhotoURL) {
-        updates.photoURL = authPhotoURL;
-      }
-
-      if (data.email !== email) {
-        updates.email = email;
-      }
-
-      if (data.phoneNumber !== phoneNumber) {
-        updates.phoneNumber = phoneNumber;
-      }
-
-      if (
-        data.settings?.privacy?.accountVisibility !== 'public' &&
-        data.settings?.privacy?.accountVisibility !== 'private'
-      ) {
-        updates['settings.privacy'] = defaultPrivacy;
-      } else if (!data.settings?.notifications) {
-        updates['settings.notifications'] = defaultNotifications;
-      }
-
-      accountVisibility =
-        data.settings?.privacy?.accountVisibility === 'private' ? 'private' : 'public';
-      if (!updates['settings.privacy']) {
-        allowDirectMessages = data.settings?.privacy?.allowDirectMessages !== false;
-        showInSearch = data.settings?.privacy?.showInSearch !== false;
-      }
-
-      if (Object.keys(updates).length > 0) {
-        updates.updatedAt = serverTimestamp();
-        trackFirestoreWrite('auth.ensureUserProfile.updateUser');
-        // updateDoc (not setDoc) so dotted keys like 'settings.privacy' are nested field paths
-        await updateDoc(userRef, updates);
-      }
-
-      const strayKeys = LEGACY_DOTTED_SETTINGS_KEYS.filter((key) => key in data);
-      if (strayKeys.length > 0) {
-        trackFirestoreWrite('auth.ensureUserProfile.removeStrayFields');
-        // setDoc treats keys as literal field names, which is what targets the stray fields
-        await setDoc(userRef, Object.fromEntries(strayKeys.map((key) => [key, deleteField()])), {
-          merge: true,
+      if (isNewUser) {
+        trackFirestoreWrite('auth.ensureUserProfile.createUser');
+        transaction.set(userRef, {
+          uid: firebaseUser.uid,
+          displayName,
+          displayNameLowercase,
+          email,
+          photoURL,
+          phoneNumber,
+          reputation: 0,
+          karmaGlobal: 0,
+          karmaByInterest: {},
+          settings: {
+            privacy: defaultPrivacy,
+            notifications: defaultNotifications,
+          },
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
         });
+      } else {
+        const data = snapshot.data() as {
+          displayName?: string | null;
+          displayNameLowercase?: string | null;
+          photoURL?: string | null;
+          email?: string | null;
+          phoneNumber?: string | null;
+          settings?: {
+            privacy?: {
+              accountVisibility?: string;
+              allowDirectMessages?: unknown;
+              showInSearch?: unknown;
+            };
+            notifications?: Record<string, unknown>;
+          };
+        };
+        const updates: Record<string, unknown> = {};
+        const storedDisplayName = normalizeNullableString(data.displayName);
+        const storedPhotoURL = normalizeNullableString(data.photoURL);
+
+        resolvedDisplayName = storedDisplayName ?? authDisplayName;
+        resolvedDisplayNameLowercase = resolvedDisplayName
+          ? resolvedDisplayName.toLowerCase()
+          : null;
+        resolvedPhotoURL = storedPhotoURL ?? authPhotoURL;
+
+        if (!storedDisplayName && authDisplayName) {
+          updates.displayName = authDisplayName;
+          updates.displayNameLowercase = authDisplayName.toLowerCase();
+        } else if (
+          storedDisplayName &&
+          data.displayNameLowercase !== storedDisplayName.toLowerCase()
+        ) {
+          updates.displayNameLowercase = storedDisplayName.toLowerCase();
+        }
+
+        if (!storedPhotoURL && authPhotoURL) {
+          updates.photoURL = authPhotoURL;
+        }
+
+        if (data.email !== email) {
+          updates.email = email;
+        }
+
+        if (data.phoneNumber !== phoneNumber) {
+          updates.phoneNumber = phoneNumber;
+        }
+
+        const privacy = data.settings?.privacy;
+        if (privacy?.accountVisibility === 'public' || privacy?.accountVisibility === 'private') {
+          accountVisibility = privacy.accountVisibility;
+        } else {
+          updates['settings.privacy.accountVisibility'] = accountVisibility;
+        }
+        if (typeof privacy?.allowDirectMessages === 'boolean') {
+          allowDirectMessages = privacy.allowDirectMessages;
+        } else {
+          updates['settings.privacy.allowDirectMessages'] = allowDirectMessages;
+        }
+        if (typeof privacy?.showInSearch === 'boolean') {
+          showInSearch = privacy.showInSearch;
+        } else {
+          updates['settings.privacy.showInSearch'] = showInSearch;
+        }
+        if (!data.settings?.notifications) {
+          updates['settings.notifications'] = defaultNotifications;
+        }
+
+        if (Object.keys(updates).length > 0) {
+          updates.updatedAt = serverTimestamp();
+          trackFirestoreWrite('auth.ensureUserProfile.updateUser');
+          // updateDoc (not setDoc) so dotted keys like 'settings.privacy' are nested field paths
+          transaction.update(userRef, updates);
+        }
+
+        const strayKeys = LEGACY_DOTTED_SETTINGS_KEYS.filter((key) => key in data);
+        if (strayKeys.length > 0) {
+          trackFirestoreWrite('auth.ensureUserProfile.removeStrayFields');
+          // setDoc treats keys as literal field names, which is what targets the stray fields
+          transaction.set(
+            userRef,
+            Object.fromEntries(strayKeys.map((key) => [key, deleteField()])),
+            {
+              merge: true,
+            },
+          );
+        }
       }
-    }
 
-    const publicPayload: Record<string, unknown> = {
-      uid: firebaseUser.uid,
-      displayName: resolvedDisplayName,
-      displayNameLowercase: resolvedDisplayNameLowercase,
-      photoURL: resolvedPhotoURL,
-      accountVisibility,
-      allowDirectMessages,
-      showInSearch,
-      updatedAt: serverTimestamp(),
-    };
+      const publicPayload: Record<string, unknown> = {
+        uid: firebaseUser.uid,
+        displayName: resolvedDisplayName,
+        displayNameLowercase: resolvedDisplayNameLowercase,
+        photoURL: resolvedPhotoURL,
+        accountVisibility,
+        allowDirectMessages,
+        showInSearch,
+        updatedAt: serverTimestamp(),
+      };
 
-    if (isNewUser) {
-      publicPayload.reputation = 0;
-      publicPayload.karmaGlobal = 0;
-      publicPayload.karmaByInterest = {};
-    }
+      if (isNewUser && !publicSnapshot.exists()) {
+        publicPayload.reputation = 0;
+        publicPayload.karmaGlobal = 0;
+        publicPayload.karmaByInterest = {};
+      }
 
-    trackFirestoreWrite('auth.ensureUserProfile.upsertUserPublic');
-    await setDoc(doc(db, COLLECTIONS.usersPublic, firebaseUser.uid), publicPayload, {
-      merge: true,
+      trackFirestoreWrite('auth.ensureUserProfile.upsertUserPublic');
+      transaction.set(publicRef, publicPayload, { merge: true });
     });
   } catch (error) {
     console.error('Error ensuring user profile:', error);
