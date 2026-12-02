@@ -38,7 +38,23 @@ final class FirebaseUserProfileBootstrapRepo: UserProfileBootstrapRepo {
 
     let db = self.db ?? Firestore.firestore()
     let userRef = db.collection(FirestoreCollections.users).document(user.uid)
-    let snapshot = try await userRef.getDocument()
+    let publicRef = db.collection(FirestoreCollections.usersPublic).document(user.uid)
+    _ = try await db.runTransaction { transaction, errorPointer in
+      do {
+        let snapshot = try transaction.getDocument(userRef)
+        let publicSnapshot = try transaction.getDocument(publicRef)
+        self.prepareProfile(user: user, snapshot: snapshot, publicSnapshot: publicSnapshot, transaction: transaction)
+      } catch {
+        errorPointer?.pointee = error as NSError
+      }
+      return nil
+    }
+    AppLog.profile.info("ensureUserProfile.success")
+  }
+
+  private func prepareProfile(
+    user: User, snapshot: DocumentSnapshot, publicSnapshot: DocumentSnapshot, transaction: Transaction
+  ) {
 
     let authDisplayName = FirestoreValue.string(user.displayName)
     let authPhotoURL = FirestoreValue.string(user.photoURL?.absoluteString)
@@ -48,17 +64,16 @@ final class FirebaseUserProfileBootstrapRepo: UserProfileBootstrapRepo {
     let isNewUser = !snapshot.exists
     let resolvedDisplayName: String?
     let resolvedPhotoURL: String?
-    let accountVisibility: String
-    // Mirrored to users_public at every sign-in, like the web, so others see the current choice.
-    var allowDirectMessages = true
-    var showInSearch = true
+    var choices = PrivacyChoices(privacy: nil, publicProfile: publicSnapshot.data())
 
     if isNewUser {
       resolvedDisplayName = authDisplayName
       resolvedPhotoURL = authPhotoURL
-      accountVisibility = "public"
-
-      try await userRef.setData([
+      var privacy = Self.defaultPrivacy
+      privacy["accountVisibility"] = choices.accountVisibility.rawValue
+      privacy["allowDirectMessages"] = choices.allowDirectMessages
+      privacy["showInSearch"] = choices.showInSearch
+      transaction.setData([
         "uid": user.uid,
         "displayName": nullable(authDisplayName),
         "displayNameLowercase": nullable(authDisplayName?.lowercased()),
@@ -69,28 +84,22 @@ final class FirebaseUserProfileBootstrapRepo: UserProfileBootstrapRepo {
         "karmaGlobal": 0,
         "karmaByInterest": [String: Any](),
         "settings": [
-          "privacy": Self.defaultPrivacy,
+          "privacy": privacy,
           "notifications": Self.defaultNotifications,
         ],
         "createdAt": FieldValue.serverTimestamp(),
         "updatedAt": FieldValue.serverTimestamp(),
-      ], merge: false)
+      ], forDocument: snapshot.reference)
     } else {
       let data = snapshot.data() ?? [:]
       let storedDisplayName = FirestoreValue.string(data["displayName"])
       let storedPhotoURL = FirestoreValue.string(data["photoURL"])
       let settings = data["settings"] as? [String: Any]
       let privacy = settings?["privacy"] as? [String: Any]
-      let storedVisibility = privacy?["accountVisibility"] as? String
+      choices = PrivacyChoices(privacy: privacy, publicProfile: publicSnapshot.data())
 
       resolvedDisplayName = storedDisplayName ?? authDisplayName
       resolvedPhotoURL = storedPhotoURL ?? authPhotoURL
-      accountVisibility = storedVisibility == "private" ? "private" : "public"
-      if storedVisibility == "public" || storedVisibility == "private" {
-        allowDirectMessages = (privacy?["allowDirectMessages"] as? Bool) != false
-        showInSearch = (privacy?["showInSearch"] as? Bool) != false
-      }
-
       var updates: [String: Any] = [:]
       if storedDisplayName == nil, let authDisplayName {
         updates["displayName"] = authDisplayName
@@ -114,15 +123,22 @@ final class FirebaseUserProfileBootstrapRepo: UserProfileBootstrapRepo {
         updates["phoneNumber"] = nullable(phoneNumber)
       }
 
-      if storedVisibility != "public" && storedVisibility != "private" {
-        updates["settings.privacy"] = Self.defaultPrivacy
-      } else if settings?["notifications"] == nil {
+      if (privacy?["accountVisibility"] as? String).flatMap(ProfileAccountVisibility.init(rawValue:)) == nil {
+        updates["settings.privacy.accountVisibility"] = choices.accountVisibility.rawValue
+      }
+      if !(privacy?["allowDirectMessages"] is Bool) {
+        updates["settings.privacy.allowDirectMessages"] = choices.allowDirectMessages
+      }
+      if !(privacy?["showInSearch"] is Bool) {
+        updates["settings.privacy.showInSearch"] = choices.showInSearch
+      }
+      if settings?["notifications"] == nil {
         updates["settings.notifications"] = Self.defaultNotifications
       }
 
       if !updates.isEmpty {
         updates["updatedAt"] = FieldValue.serverTimestamp()
-        try await userRef.updateData(updates)
+        transaction.updateData(updates, forDocument: snapshot.reference)
       }
     }
 
@@ -131,20 +147,19 @@ final class FirebaseUserProfileBootstrapRepo: UserProfileBootstrapRepo {
       "displayName": nullable(resolvedDisplayName),
       "displayNameLowercase": nullable(resolvedDisplayName?.lowercased()),
       "photoURL": nullable(resolvedPhotoURL),
-      "accountVisibility": accountVisibility,
-      "allowDirectMessages": allowDirectMessages,
-      "showInSearch": showInSearch,
+      "accountVisibility": choices.accountVisibility.rawValue,
+      "allowDirectMessages": choices.allowDirectMessages,
+      "showInSearch": choices.showInSearch,
       "updatedAt": FieldValue.serverTimestamp(),
     ]
 
-    if isNewUser {
+    if isNewUser && !publicSnapshot.exists {
       publicPayload["reputation"] = 0
       publicPayload["karmaGlobal"] = 0
       publicPayload["karmaByInterest"] = [String: Any]()
     }
 
-    try await db.collection(FirestoreCollections.usersPublic).document(user.uid).setData(publicPayload, merge: true)
-    AppLog.profile.info("ensureUserProfile.success isNewUser=\(isNewUser, privacy: .public)")
+    transaction.setData(publicPayload, forDocument: publicSnapshot.reference, merge: true)
   }
 
   private static let defaultPrivacy: [String: Any] = [

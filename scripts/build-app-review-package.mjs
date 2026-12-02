@@ -16,8 +16,8 @@ const defaultValues = {
   termsUrl: 'https://vinctus.app/terms',
   communityUrl: 'https://vinctus.app/community-guidelines',
   supportUrl: 'https://vinctus.app/support',
-  supportEmail: 'support@vinctus.app',
-  securityEmail: 'security@vinctus.app',
+  supportEmail: 'vicenzoscavino52@gmail.com',
+  securityEmail: 'vicenzoscavino52@gmail.com',
   demoUid: 'reviewer_demo',
   demoEmail: 'reviewer@vinctus.local',
 };

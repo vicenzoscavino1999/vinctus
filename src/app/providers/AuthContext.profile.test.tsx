@@ -2,7 +2,15 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { deleteField, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import {
+  deleteField,
+  doc,
+  getDoc,
+  runTransaction,
+  setDoc,
+  updateDoc,
+  type Transaction,
+} from 'firebase/firestore';
 import { AuthProvider, useAuth } from './AuthContext';
 
 const wrapper = ({ children }: { children: ReactNode }) => <AuthProvider>{children}</AuthProvider>;
@@ -23,13 +31,20 @@ const completeProfile = {
   email: 'ana@example.com',
   phoneNumber: null,
   settings: {
-    privacy: { accountVisibility: 'public' },
+    privacy: { accountVisibility: 'public', allowDirectMessages: true, showInSearch: true },
     notifications: { pushEnabled: true },
   },
 };
 
-const signInWithStoredProfile = (data: Record<string, unknown>) => {
+const signInWithStoredProfile = (
+  data: Record<string, unknown>,
+  mirror: Record<string, unknown> = {},
+) => {
+  vi.mocked(runTransaction).mockImplementationOnce(async (_db, work) =>
+    work({ get: getDoc, set: setDoc, update: updateDoc } as unknown as Transaction),
+  );
   vi.mocked(getDoc).mockResolvedValueOnce({ exists: () => true, data: () => data } as never);
+  vi.mocked(getDoc).mockResolvedValueOnce({ exists: () => true, data: () => mirror } as never);
   vi.mocked(onAuthStateChanged).mockImplementationOnce(((
     _auth: unknown,
     callback: (user: User | null) => void,
@@ -52,13 +67,18 @@ describe('AuthContext ensureUserProfile', () => {
 
   it('backfills missing privacy settings as a nested field path', async () => {
     const { privacy: _privacy, ...settings } = completeProfile.settings;
-    signInWithStoredProfile({ ...completeProfile, settings });
+    signInWithStoredProfile(
+      { ...completeProfile, settings },
+      { accountVisibility: 'private', showInSearch: false },
+    );
 
     await waitFor(() => expect(updateDoc).toHaveBeenCalled());
 
     const [[, updates]] = writesTo(updateDoc, 'users/u1');
     expect(updates).toMatchObject({
-      'settings.privacy': expect.objectContaining({ accountVisibility: 'public' }),
+      'settings.privacy.accountVisibility': 'private',
+      'settings.privacy.showInSearch': false,
+      'settings.privacy.allowDirectMessages': true,
     });
     // setDoc would store 'settings.privacy' as a literal top-level field name
     for (const [, payload] of writesTo(setDoc, 'users/u1')) {

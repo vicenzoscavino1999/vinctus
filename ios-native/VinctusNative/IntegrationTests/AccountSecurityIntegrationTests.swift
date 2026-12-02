@@ -27,6 +27,41 @@ final class AccountSecurityIntegrationTests: EmulatorTestCase {
     try await security.revokeOtherSessions()
   }
 
+  func testPrivacyChoicesPersistAcrossSignInAndPreserveOlderProfiles() async throws {
+    let alice = try await makeUser("Alice")
+    let security = FirebaseAccountSecurityRepo()
+    let user = Firestore.firestore().collection(FirestoreCollections.users).document(alice.uid)
+    let mirror = Firestore.firestore().collection(FirestoreCollections.usersPublic).document(alice.uid)
+    for enabled in [false, true] {
+      let visibility: ProfileAccountVisibility = enabled ? .public : .private
+      try await security.setAccountVisibility(uid: alice.uid, visibility: visibility)
+      for choice in PrivacyChoice.allCases {
+        try await security.setPrivacyChoice(uid: alice.uid, choice: choice, enabled: enabled)
+      }
+      if !enabled {
+        // Older accounts may have privacy fields only on their public profile.
+        try await user.updateData([
+          "settings.privacy.accountVisibility": FieldValue.delete(),
+          "settings.privacy.showInSearch": FieldValue.delete(),
+        ])
+      }
+      let expected = PrivacyChoices(
+        accountVisibility: visibility, allowDirectMessages: enabled, showInSearch: enabled,
+        showOnlineStatus: enabled, showLastActive: enabled
+      )
+      let before = try await security.fetchPrivacyChoices(uid: alice.uid)
+      XCTAssertEqual(before, expected)
+      try await signIn(alice)
+      try await FirebaseUserProfileBootstrapRepo().ensureCurrentUserProfile()
+      let after = try await FirebaseAccountSecurityRepo().fetchPrivacyChoices(uid: alice.uid)
+      XCTAssertEqual(after, expected)
+      let snapshot = try await mirror.getDocument(source: .server)
+      XCTAssertEqual(snapshot.data()?["accountVisibility"] as? String, visibility.rawValue)
+      XCTAssertEqual(snapshot.data()?["showInSearch"] as? Bool, enabled)
+      XCTAssertEqual(snapshot.data()?["allowDirectMessages"] as? Bool, enabled)
+    }
+  }
+
   func testSelfReportIsRejectedAndBlockedDMRejectsStorageAttachmentUpload() async throws {
     let bruno = try await makeUser("Bruno")
     let ana = try await makeUser("Ana")

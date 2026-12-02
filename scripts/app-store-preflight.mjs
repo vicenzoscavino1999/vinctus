@@ -260,8 +260,8 @@ const run = async () => {
     support: getEnvValue(envMap, 'VITE_SUPPORT_URL', 'https://vinctus.app/support'),
   };
 
-  const supportEmail = getEnvValue(envMap, 'VITE_SUPPORT_EMAIL', 'support@vinctus.app');
-  const securityEmail = getEnvValue(envMap, 'VITE_SECURITY_EMAIL', 'security@vinctus.app');
+  const supportEmail = getEnvValue(envMap, 'VITE_SUPPORT_EMAIL', 'vicenzoscavino52@gmail.com');
+  const securityEmail = getEnvValue(envMap, 'VITE_SECURITY_EMAIL', 'vicenzoscavino52@gmail.com');
   const appleFlag = getEnvValue(envMap, 'VITE_ENABLE_APPLE_SIGN_IN', '');
 
   if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(supportEmail)) {
