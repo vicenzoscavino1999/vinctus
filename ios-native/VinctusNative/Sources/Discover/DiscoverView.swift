@@ -305,7 +305,7 @@ struct DiscoverView: View {
   }
 
   private var visibleSuggestedUsers: [DiscoverUser] {
-    let unblocked = vm.suggestedUsers.filter { !blockedUsers.isBlocked($0.uid) }
+    let unblocked = vm.suggestedUsers.filter { blockedUsers.canShowContent(from: $0.uid) }
     guard !normalizedDiscoverQuery.isEmpty else { return unblocked }
     return unblocked.filter {
       DiscoverCategory.normalizedSearch($0.displayName).contains(normalizedDiscoverQuery)

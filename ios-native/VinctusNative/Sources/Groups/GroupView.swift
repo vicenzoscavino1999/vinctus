@@ -413,7 +413,7 @@ struct GroupView: View {
 
   private func postsSection(_ detail: GroupDetail) -> some View {
     let isPrivateLocked = detail.visibility == .private && !isJoined
-    let posts = detail.recentPosts.filter { !blockedUsers.isBlocked($0.authorID) }
+    let posts = detail.recentPosts.filter { blockedUsers.canShowContent(from: $0.authorID) }
     return VStack(alignment: .leading, spacing: 12) {
       HStack {
         sectionTitle("Publicaciones")
@@ -490,7 +490,7 @@ struct GroupView: View {
 
   private func membersSection(_ detail: GroupDetail) -> some View {
     let isPrivateLocked = detail.visibility == .private && !isJoined
-    let members = detail.topMembers.filter { !blockedUsers.isBlocked($0.uid) }
+    let members = detail.topMembers.filter { blockedUsers.canShowContent(from: $0.uid) }
     let notShown = max(0, detail.memberCount - members.count)
     return VStack(alignment: .leading, spacing: 12) {
       sectionTitle("Miembros", count: isPrivateLocked ? nil : detail.memberCount)

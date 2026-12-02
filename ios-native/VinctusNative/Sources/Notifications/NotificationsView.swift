@@ -26,16 +26,20 @@ struct NotificationsView: View {
 
   var body: some View {
     List {
-      Section {
-        tabPicker
-      }
-      .listRowSeparator(.hidden)
-      .listRowBackground(SwiftUI.Color.clear)
+      if blockedUsers.hasLoaded {
+        Section {
+          tabPicker
+        }
+        .listRowSeparator(.hidden)
+        .listRowBackground(SwiftUI.Color.clear)
 
-      if tab == .activity {
-        activityContent
-      } else {
-        requestsContent
+        if tab == .activity {
+          activityContent
+        } else {
+          requestsContent
+        }
+      } else if blockedUsers.lastLoadError == nil {
+        ProgressView("Cargando notificaciones…")
       }
     }
     .listStyle(.plain)
@@ -44,7 +48,7 @@ struct NotificationsView: View {
     .navigationTitle("Notificaciones")
     .navigationBarTitleDisplayMode(.large)
     .toolbar {
-      if tab == .activity, vm.unreadRows > 0 || (vm.hasMoreActivity && !vm.allPagesRead) {
+      if blockedUsers.hasLoaded, tab == .activity, vm.unreadRows > 0 || (vm.hasMoreActivity && !vm.allPagesRead) {
         ToolbarItem(placement: .topBarTrailing) {
           Button {
             Task { await vm.markAllRead() }
@@ -84,13 +88,16 @@ struct NotificationsView: View {
     .navigationDestination(item: $openedPost) { item in
       PostDetailView(item: item, profileRepo: AppRepos.profile(), commentsRepo: AppRepos.postComments())
     }
-    .task {
+    .task(id: blockedUsers.hasLoaded ? blockedUsers.blockedUserIDs : nil) {
+      vm.reset()
+      guard blockedUsers.hasLoaded else { return }
       vm.blocked = blockedUsers.blockedUserIDs
       await vm.refresh()
     }
     .refreshable {
-      vm.blocked = blockedUsers.blockedUserIDs
-      await vm.refresh()
+      let previous = blockedUsers.hasLoaded ? blockedUsers.blockedUserIDs : nil
+      await blockedUsers.refresh()
+      if blockedUsers.hasLoaded, previous == blockedUsers.blockedUserIDs { await vm.refresh() }
     }
     .onAppear {
       // Screenshot builds open the requests with `-VinctusNotificationsTab requests`.

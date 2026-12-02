@@ -30,7 +30,12 @@ export function useInbox(uid: string | null, openConversationId: string | null) 
   const [groupInfo, setGroupInfo] = useState<Record<string, GroupInfo>>({});
   const groupInfoRef = useRef<Record<string, GroupInfo>>({});
   const [people, setPeople] = useState<Record<string, PersonInfo>>({});
-  const [blockedUsers, setBlockedUsers] = useState<Set<string>>(new Set());
+  const [blockState, setBlockState] = useState<{ uid: string; ids: Set<string> | null } | null>(
+    null,
+  );
+  const [blockReload, setBlockReload] = useState(0);
+  const checkedBlocks = uid && blockState?.uid === uid ? blockState : null;
+  const blockedUsers = useMemo(() => checkedBlocks?.ids ?? new Set<string>(), [checkedBlocks]);
   const [memberGroups, setMemberGroups] = useState<FirestoreGroup[]>([]);
   const memberGroupsRef = useRef<FirestoreGroup[]>([]);
   const [memberGroupsStatus, setMemberGroupsStatus] = useState<InboxStatus>('ready');
@@ -164,20 +169,20 @@ export function useInbox(uid: string | null, openConversationId: string | null) 
 
   // People the person blocked: their direct chats and messages are hidden.
   useEffect(() => {
-    if (!uid) {
-      setBlockedUsers(new Set());
-      return;
-    }
+    if (!uid) return;
     let isActive = true;
     void getBlockedUsers(uid)
       .then((ids) => {
-        if (isActive) setBlockedUsers(new Set(ids));
+        if (isActive) setBlockState({ uid, ids: new Set(ids) });
       })
-      .catch((err) => console.error('Error loading blocked users:', err));
+      .catch((err) => {
+        console.error('Error loading blocked users:', err);
+        if (isActive) setBlockState({ uid, ids: null });
+      });
     return () => {
       isActive = false;
     };
-  }, [uid]);
+  }, [uid, blockReload]);
 
   // Name and photo of the other person in direct chats, asked once each.
   useEffect(() => {
@@ -277,6 +282,12 @@ export function useInbox(uid: string | null, openConversationId: string | null) 
     conversations,
     status,
     error,
+    blocksLoading: Boolean(uid && !checkedBlocks),
+    blocksFailed: checkedBlocks?.ids === null,
+    retryBlocks: () => {
+      setBlockState(null);
+      setBlockReload((previous) => previous + 1);
+    },
     blockedUsers,
     memberGroups,
     memberGroupsStatus,

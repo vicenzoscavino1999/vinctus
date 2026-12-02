@@ -41,7 +41,17 @@ export default function MessagesPage() {
     if (activeIsHidden) backToList();
   }, [activeIsHidden, backToList]);
 
-  if (active && inbox.status === 'loading') {
+  if (inbox.blocksFailed) {
+    return (
+      <div className="page-feed mx-auto max-w-3xl py-20 text-center">
+        <p>No se pudo cargar la lista de bloqueados.</p>
+        <button className="mt-3 text-brand-gold" onClick={inbox.retryBlocks}>
+          Reintentar
+        </button>
+      </div>
+    );
+  }
+  if (inbox.blocksLoading || (active && inbox.status === 'loading')) {
     return (
       <div className="page-feed mx-auto max-w-3xl pt-6">
         <div className="py-20 text-center text-neutral-500">Cargando conversaciones...</div>
@@ -49,7 +59,7 @@ export default function MessagesPage() {
     );
   }
 
-  if (active) {
+  if (active && !activeIsHidden) {
     return (
       <ConversationScreen
         key={JSON.stringify([user?.uid, active.id])}

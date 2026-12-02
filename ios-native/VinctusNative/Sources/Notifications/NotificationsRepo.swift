@@ -324,7 +324,7 @@ final class FirebaseNotificationsRepo: NotificationsRepo {
       FirestoreCollections.groupRequests,
       FirestoreCollections.collaborationRequests,
     ]
-    let blocked = Set(((try? await blockedSnapshot)?.documents ?? []).map(\.documentID))
+    let blocked = Set((try await blockedSnapshot).documents.map(\.documentID))
     let activity = (try? await activitySnapshot)?.documents ?? []
     var total = activity.filter { document in
       let data = document.data()

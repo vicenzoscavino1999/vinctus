@@ -277,7 +277,7 @@ struct PostDetailView: View {
   }
 
   private var visibleComments: [PostComment] {
-    vm.comments.filter { !blockedUsers.isBlocked($0.authorID) }
+    vm.comments.filter { blockedUsers.canShowContent(from: $0.authorID) }
   }
 
   @ViewBuilder

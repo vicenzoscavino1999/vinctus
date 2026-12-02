@@ -198,7 +198,7 @@ struct ConnectionsSearchView: View {
   }
 
   private var visibleDisplayedUsers: [DiscoverUser] {
-    vm.displayedUsers.filter { !blockedUsers.isBlocked($0.uid) }
+    vm.displayedUsers.filter { blockedUsers.canShowContent(from: $0.uid) }
   }
 
   /// Short queries (under two letters) show every group, like the people search.

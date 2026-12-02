@@ -34,9 +34,8 @@ const loadCollaborations = () => getCollaborations();
  * so coming back to the tab is instant. The blocked list is asked once for both lists.
  */
 export function useConnections(uid: string | null) {
-  // A failure only means nobody is hidden; the lists still load.
   const blocked = useSessionResource(uid ? `blocked:${uid}` : null, () =>
-    uid ? getBlockedUsers(uid).catch(() => [] as string[]) : Promise.resolve([] as string[]),
+    uid ? getBlockedUsers(uid) : Promise.resolve([] as string[]),
   );
   const collaborations = useSessionResource('connections:collaborations', loadCollaborations);
   const events = useSessionResource(`connections:events:${uid ?? 'public'}`, () =>
@@ -57,21 +56,41 @@ export function useConnections(uid: string | null) {
 
   const collaborationList = useMemo(
     () =>
-      toList(
-        collaborations.data,
-        collaborations.error,
-        collaborations.reload,
-        blockedReady,
-        (items) => withoutBlocked(items, (item) => item.authorId, blockedSet),
-      ),
-    [collaborations.data, collaborations.error, collaborations.reload, blockedReady, blockedSet],
+      blocked.error
+        ? { status: 'error' as const, items: [], reload: blocked.reload }
+        : toList(
+            collaborations.data,
+            collaborations.error,
+            collaborations.reload,
+            blockedReady,
+            (items) => withoutBlocked(items, (item) => item.authorId, blockedSet),
+          ),
+    [
+      collaborations.data,
+      collaborations.error,
+      collaborations.reload,
+      blockedReady,
+      blockedSet,
+      blocked.error,
+      blocked.reload,
+    ],
   );
   const eventList = useMemo(
     () =>
-      toList(events.data, events.error, events.reload, blockedReady, (items) =>
-        withoutBlocked(items, (event) => event.createdBy, blockedSet),
-      ),
-    [events.data, events.error, events.reload, blockedReady, blockedSet],
+      blocked.error
+        ? { status: 'error' as const, items: [], reload: blocked.reload }
+        : toList(events.data, events.error, events.reload, blockedReady, (items) =>
+            withoutBlocked(items, (event) => event.createdBy, blockedSet),
+          ),
+    [
+      events.data,
+      events.error,
+      events.reload,
+      blockedReady,
+      blockedSet,
+      blocked.error,
+      blocked.reload,
+    ],
   );
 
   const requestedIds = useMemo(

@@ -19,7 +19,7 @@ struct StoriesBar: View {
   }
 
   private var visibleGroups: [StoryGroup] {
-    vm.groups.filter { !blockedUsers.isBlocked($0.ownerID) }
+    vm.groups.filter { blockedUsers.canShowContent(from: $0.ownerID) }
   }
 
   private var ownGroup: StoryGroup? {

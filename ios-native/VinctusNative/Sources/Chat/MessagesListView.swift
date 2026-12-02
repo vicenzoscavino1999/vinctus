@@ -45,7 +45,7 @@ struct MessagesListView: View {
 
   /// Every conversation except direct chats with people you blocked.
   private var allConversations: [ChatConversation] {
-    vm.conversations.filter { !blockedUsers.isBlocked($0.otherUserID) }
+    vm.conversations.filter { blockedUsers.canShowContent(from: $0.otherUserID) }
   }
 
   private var visibleConversations: [ChatConversation] {

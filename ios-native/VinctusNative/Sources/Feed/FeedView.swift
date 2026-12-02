@@ -96,7 +96,7 @@ struct FeedView: View {
         .listRowSeparator(.hidden)
         .listRowBackground(SwiftUI.Color.clear)
       } else {
-        ForEach(vm.items.filter { !blockedUsers.isBlocked($0.authorID) }) { item in
+        ForEach(vm.items.filter { blockedUsers.canShowContent(from: $0.authorID) }) { item in
           // Edge to edge, like Instagram: the photo spans the whole width.
           FeedCard(
             item: item,

@@ -107,6 +107,17 @@ describe('ProjectsPage', () => {
     vi.unstubAllGlobals();
   });
 
+  it('waits for block settings on failure and filters both lists on retry', async () => {
+    groupsApiMock.getBlockedUsers.mockRejectedValueOnce(new Error('offline'));
+    render(<ProjectsPage />);
+    const buttons = await screen.findAllByRole('button', { name: 'Reintentar' });
+    expect(screen.queryByText('Evento Oculto')).not.toBeInTheDocument();
+    expect(screen.queryByText('Telescopio DIY')).not.toBeInTheDocument();
+    fireEvent.click(buttons[0]);
+    expect(await screen.findByText('Telescopio DIY')).toBeInTheDocument();
+    expect(screen.queryByText('Proyecto Oculto')).not.toBeInTheDocument();
+  });
+
   it('filters collaborations and events from blocked users', async () => {
     render(<ProjectsPage />);
 

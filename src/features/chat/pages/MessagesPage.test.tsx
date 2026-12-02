@@ -123,6 +123,20 @@ describe('MessagesPage inbox', () => {
     chatApi.getOrCreateGroupConversation.mockImplementation(async (id: string) => `grp_${id}`);
   });
 
+  it('waits for the account block list and retries without showing blocked chats', async () => {
+    chatApi.getBlockedUsers.mockRejectedValueOnce(new Error('offline'));
+    renderPage();
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    expect(screen.queryByText('Mensajes directos')).not.toBeInTheDocument();
+    fireEvent.click(retry);
+    await waitFor(() => expect(chatApi.getBlockedUsers).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        screen.queryByText('No se pudo cargar la lista de bloqueados.'),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
   it('lists every conversation newest first, with who wrote last, and hides blocked people', async () => {
     renderPage();
 

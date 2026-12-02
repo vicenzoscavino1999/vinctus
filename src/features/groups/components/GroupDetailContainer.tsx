@@ -166,14 +166,16 @@ const GroupDetailSession = () => {
           canViewContent && user
             ? getGroupMembers(groupIdStr, 3).catch(() => [])
             : Promise.resolve([]),
-          user ? getBlockedUsers(user.uid).catch(() => []) : Promise.resolve([]),
+          user ? getBlockedUsers(user.uid) : Promise.resolve([]),
         ]);
 
         const blockedSet = new Set(blockedUids);
         blockedUidsRef.current = blockedSet;
         const visibleMemberRows = memberRows.filter((member) => !blockedSet.has(member.uid));
 
-        const recent = postsResult.items.map(toRecentPost);
+        const recent = postsResult.items
+          .filter((post) => !blockedSet.has(post.authorId))
+          .map(toRecentPost);
 
         if (!isActive) return;
 
@@ -336,7 +338,9 @@ const GroupDetailSession = () => {
       ]);
       if (seq !== refreshSeqRef.current) return;
 
-      const recent = postsResult.items.map(toRecentPost);
+      const recent = postsResult.items
+        .filter((post) => !blockedUidsRef.current.has(post.authorId))
+        .map(toRecentPost);
 
       setRecentPosts(recent);
       if (typeof weekCount === 'number' && Number.isFinite(weekCount)) {

@@ -47,7 +47,7 @@ struct ConversationView: View {
 
   private var visibleMessages: [ChatMessage] {
     vm.messages.filter { message in
-      !blockedUsers.isBlocked(message.senderID) && clearedAt.map { message.createdAt > $0 } != false
+      blockedUsers.canShowContent(from: message.senderID) && clearedAt.map { message.createdAt > $0 } != false
     }
   }
 

@@ -5,6 +5,8 @@ import SwiftUI
 @MainActor
 final class BlockedUsersStore: ObservableObject {
   @Published private(set) var blockedUserIDs: Set<String> = []
+  @Published private(set) var hasLoaded = false
+  private var accountID: String?
   @Published private(set) var lastLoadError: String?
 
   let repo: ModerationRepo
@@ -16,6 +18,8 @@ final class BlockedUsersStore: ObservableObject {
 
   func reset() {
     loadGeneration += 1
+    accountID = nil
+    hasLoaded = false
     blockedUserIDs = []
     lastLoadError = nil
   }
@@ -23,7 +27,12 @@ final class BlockedUsersStore: ObservableObject {
   func refresh(for userID: String?) async {
     guard let userID, !userID.isEmpty else {
       reset()
+      hasLoaded = true
       return
+    }
+    if accountID != userID {
+      reset()
+      accountID = userID
     }
     await refresh()
   }
@@ -36,13 +45,19 @@ final class BlockedUsersStore: ObservableObject {
       let fetched = try await repo.fetchBlockedUserIDs()
       guard !Task.isCancelled, generation == loadGeneration else { return }
       blockedUserIDs = fetched
+      hasLoaded = true
     } catch {
       guard !Task.isCancelled, generation == loadGeneration else { return }
+      hasLoaded = false
       lastLoadError = "No se pudo cargar la lista de bloqueados."
       AppLog.moderation.error(
         "blocked.load.failed errorType=\(AppLog.errorType(error), privacy: .public)"
       )
     }
+  }
+
+  func canShowContent(from userID: String?) -> Bool {
+    hasLoaded && !isBlocked(userID)
   }
 
   func isBlocked(_ userID: String?) -> Bool {

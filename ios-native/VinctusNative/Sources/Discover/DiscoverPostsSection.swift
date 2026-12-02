@@ -11,7 +11,7 @@ struct DiscoverPostsSection: View {
   let onOpenPost: (FeedItem) -> Void
 
   private var visibleItems: [FeedItem] {
-    Array(vm.items.filter { !blockedUsers.isBlocked($0.authorID) }.prefix(8))
+    Array(vm.items.filter { blockedUsers.canShowContent(from: $0.authorID) }.prefix(8))
   }
 
   var body: some View {

@@ -29,7 +29,7 @@ export async function loadCategoryLibrary(
 ): Promise<CategoryLibraryItem[]> {
   const [contributions, blockedIds] = await Promise.all([
     getContributionsByCategory(categoryId, 16),
-    uid ? getBlockedUsers(uid).catch(() => []) : Promise.resolve<string[]>([]),
+    uid ? getBlockedUsers(uid) : Promise.resolve<string[]>([]),
   ]);
   const blocked = new Set(blockedIds);
   const visible = contributions.filter((item) => !blocked.has(item.userId));

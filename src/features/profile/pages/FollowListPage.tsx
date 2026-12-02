@@ -138,7 +138,7 @@ const FollowListPage = () => {
             FOLLOW_PAGE_SIZE,
             reset ? undefined : (cursorRef.current ?? undefined),
           ),
-          user?.uid ? getBlockedUsers(user.uid).catch(() => []) : Promise.resolve([]),
+          user?.uid ? getBlockedUsers(user.uid) : Promise.resolve([]),
         ]);
         if (requestSeq !== listRequestSeqRef.current) return;
         const blockedSet = new Set(blockedIds);
@@ -180,7 +180,7 @@ const FollowListPage = () => {
     try {
       const [data, blockedIds] = await Promise.all([
         getIncomingFollowRequests(userId, 20),
-        user?.uid ? getBlockedUsers(user.uid).catch(() => []) : Promise.resolve([]),
+        user?.uid ? getBlockedUsers(user.uid) : Promise.resolve([]),
       ]);
       const blockedSet = new Set(blockedIds);
       const mapped = data.items

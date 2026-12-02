@@ -27,9 +27,8 @@ export function useFeed(uid: string | null) {
     () => getGlobalFeed(FEED_PAGE_SIZE),
     FIRST_PAGE_MAX_AGE_MS,
   );
-  // A failure only means nobody is hidden.
   const blocked = useSessionResource(uid ? `blocked:${uid}` : null, () =>
-    uid ? getBlockedUsers(uid).catch(() => [] as string[]) : Promise.resolve([] as string[]),
+    uid ? getBlockedUsers(uid) : Promise.resolve([] as string[]),
   );
   const [extra, setExtra] = useState<ExtraPages | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -57,7 +56,7 @@ export function useFeed(uid: string | null) {
   const hasMore = pages ? pages.hasMore : (firstPage?.hasMore ?? false);
 
   const blockedSet = useMemo(() => new Set(blocked.data ?? []), [blocked.data]);
-  const blockedReady = !uid || blocked.data !== undefined;
+  const blockedReady = !uid || (!blocked.error && blocked.data !== undefined);
 
   const posts = useMemo(() => {
     if (!firstPage || !blockedReady) return [];
@@ -70,7 +69,11 @@ export function useFeed(uid: string | null) {
   }, [firstPage, pages, blockedReady, blockedSet]);
 
   const status: 'loading' | 'error' | 'ready' =
-    firstPage && blockedReady ? 'ready' : first.error && !firstPage ? 'error' : 'loading';
+    firstPage && blockedReady
+      ? 'ready'
+      : blocked.error || (first.error && !firstPage)
+        ? 'error'
+        : 'loading';
 
   const loadMore = useCallback(async () => {
     if (!firstPage || !cursor || !hasMore || loadingMoreRef.current) return;
@@ -118,8 +121,8 @@ export function useFeed(uid: string | null) {
 
   return {
     status,
-    error: first.error,
-    retry: reloadFirst,
+    error: blocked.error || first.error,
+    retry: blocked.error ? blocked.reload : reloadFirst,
     posts,
     hasMore: hasMore && !!cursor,
     loadingMore,

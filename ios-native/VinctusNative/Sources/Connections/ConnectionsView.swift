@@ -22,11 +22,11 @@ struct ConnectionsView: View {
   private var uid: String? { authVM.currentUserID }
 
   private var visibleCollaborations: [Collaboration] {
-    vm.collaborations.filter { !blockedUsers.isBlocked($0.authorID) }
+    vm.collaborations.filter { blockedUsers.canShowContent(from: $0.authorID) }
   }
 
   private var visibleEncounters: [Encounter] {
-    vm.encounters.filter { !blockedUsers.isBlocked($0.createdBy) }
+    vm.encounters.filter { blockedUsers.canShowContent(from: $0.createdBy) }
   }
 
   var body: some View {

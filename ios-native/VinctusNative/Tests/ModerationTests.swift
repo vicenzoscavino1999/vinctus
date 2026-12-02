@@ -61,6 +61,24 @@ final class BlockedUsersViewModelTests: XCTestCase {
     XCTAssertEqual(vm.displayName(for: "sin-cargar"), "Usuario")
   }
 
+  func testContentWaitsForTheCurrentAccountsBlockListAfterAnError() async {
+    let repo = FakeModerationRepo()
+    let store = BlockedUsersStore(repo: repo)
+    XCTAssertFalse(store.canShowContent(from: "ana"))
+    repo.blocked = ["ana"]
+    await store.refresh(for: "first")
+    XCTAssertFalse(store.canShowContent(from: "ana"))
+    XCTAssertTrue(store.canShowContent(from: "bruno"))
+    repo.fetchFails = true
+    await store.refresh(for: "second")
+    XCTAssertFalse(store.canShowContent(from: "bruno"))
+    repo.fetchFails = false
+    repo.blocked = ["bruno"]
+    await store.refresh(for: "second")
+    XCTAssertFalse(store.canShowContent(from: "bruno"))
+    XCTAssertTrue(store.canShowContent(from: "ana"))
+  }
+
   func testUnblock() async {
     let moderation = FakeModerationRepo()
     moderation.blocked = ["u1"]

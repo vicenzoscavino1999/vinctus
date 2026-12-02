@@ -66,6 +66,18 @@ struct MainTabView: View {
           }
       }
     }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      if let error = blockedUsers.lastLoadError {
+        HStack {
+          Text(error)
+          Spacer()
+          Button("Reintentar") { Task { await blockedUsers.refresh(for: authVM.currentUserID) } }
+        }
+        .font(.footnote)
+        .padding()
+        .background(.regularMaterial)
+      }
+    }
     .onChange(of: selectedTab, initial: true) { _, tab in
       loadedTabs.insert(tab)
     }

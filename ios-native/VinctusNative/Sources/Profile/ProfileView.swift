@@ -70,7 +70,7 @@ private struct ProfileBodyView: View {
 
   /// Same rule as `canViewPrivateContent` in the web's UserProfilePage.
   private func canViewContent(_ profile: UserProfile) -> Bool {
-    guard isOwnProfile || !blockedUsers.isBlocked(userID) else { return false }
+    guard isOwnProfile || blockedUsers.canShowContent(from: userID) else { return false }
     return isOwnProfile || profile.accountVisibility == .public || followStatus == .following
   }
 
@@ -127,7 +127,7 @@ private struct ProfileBodyView: View {
           ProfileHeader(
             profile: profile,
             isOwnProfile: isOwnProfile,
-            presenceUID: isOwnProfile || blockedUsers.isBlocked(userID) ? nil : userID
+            presenceUID: isOwnProfile || !blockedUsers.canShowContent(from: userID) ? nil : userID
           )
           ProfileStatsBar(profile: profile, canOpenLists: canViewContent(profile)) { followList = $0 }
           actions(profile)
@@ -271,7 +271,7 @@ private struct ProfileBodyView: View {
           )
         }
       }
-    } else if !blockedUsers.isBlocked(userID) {
+    } else if blockedUsers.canShowContent(from: userID) {
       VStack(alignment: .leading, spacing: 6) {
         if connection.hasIncomingRequest {
           incomingRequestBanner(profile)
@@ -396,7 +396,7 @@ private struct ProfileBodyView: View {
   /// profiles show the same order without tabs.
   @ViewBuilder
   private func content(_ profile: UserProfile) -> some View {
-    if !isOwnProfile && blockedUsers.isBlocked(userID) {
+    if !isOwnProfile && !blockedUsers.canShowContent(from: userID) {
       EmptyView()
     } else if canViewContent(profile) {
       if isOwnProfile || !(profile.bio ?? "").isEmpty {

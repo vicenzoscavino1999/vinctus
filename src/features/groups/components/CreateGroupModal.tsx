@@ -83,7 +83,7 @@ const CreateGroupModal = ({
       try {
         const [following, blocked] = await Promise.all([
           getFollowing(user.uid),
-          getBlockedUsers(user.uid).catch(() => []),
+          getBlockedUsers(user.uid),
         ]);
         const blockedSet = new Set(blocked);
         if (isActive) {
@@ -91,6 +91,7 @@ const CreateGroupModal = ({
         }
       } catch (err) {
         console.error('Error loading following:', err);
+        if (isActive) setAvailableUsers([]);
       } finally {
         if (isActive) {
           setIsLoadingUsers(false);

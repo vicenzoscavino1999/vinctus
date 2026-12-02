@@ -260,7 +260,7 @@ struct DiscoverCategoryView: View {
   }
 
   private var visibleLibraryItems: [DiscoverLibraryItem] {
-    vm.libraryItems.filter { !blockedUsers.isBlocked($0.userID) }
+    vm.libraryItems.filter { blockedUsers.canShowContent(from: $0.userID) }
   }
 
   @ViewBuilder

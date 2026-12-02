@@ -107,11 +107,11 @@ struct FollowListView: View {
   }
 
   private var visibleRequests: [IncomingFollowRequest] {
-    vm.requests.filter { !blockedUsers.isBlocked($0.from.id) }
+    vm.requests.filter { blockedUsers.canShowContent(from: $0.from.id) }
   }
 
   private var visibleUsers: [ProfileUserSummary] {
-    vm.users.filter { !blockedUsers.isBlocked($0.id) }
+    vm.users.filter { blockedUsers.canShowContent(from: $0.id) }
   }
 
   private func userRow(_ user: ProfileUserSummary) -> some View {

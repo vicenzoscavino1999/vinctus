@@ -16,7 +16,7 @@ struct SavedPostsView: View {
       else if vm.items.isEmpty && vm.errorMessage == nil {
         Text(vm.canLoadMore ? "No hay publicaciones disponibles en esta página." : "Aún no tienes publicaciones guardadas.").foregroundStyle(.secondary)
       }
-      ForEach(vm.items.filter { !blockedUsers.isBlocked($0.authorID) }) { item in
+      ForEach(vm.items.filter { blockedUsers.canShowContent(from: $0.authorID) }) { item in
         NavigationLink {
           PostDetailView(item: item, profileRepo: profileRepo, commentsRepo: AppRepos.postComments())
         } label: {
