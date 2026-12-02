@@ -136,6 +136,27 @@ final class AccountSecuritySettingsTests: XCTestCase {
     await vm.setPrivacy(.account, enabled: false, userID: "u1")?.value
     XCTAssertEqual(vm.accountVisibility, .private)
     XCTAssertTrue(vm.failedPrivacy.contains(.account))
+    XCTAssertFalse(vm.privacy.showInSearch, "A failed account change preserves other settings")
+    securityRepo.updateError = nil
+    await vm.setPrivacy(.account, enabled: false, userID: "u1")?.value
+    XCTAssertFalse(vm.failedPrivacy.contains(.account))
+    XCTAssertEqual(vm.accountVisibility, .public)
+  }
+
+  func testPrivacySaveCannotRestoreThePreviousAccountAfterSignOut() async {
+    let vm = SettingsViewModel(
+      repo: FakeAIConsentRepo(), deleteAccountRepo: FakeDeleteAccountRepo(),
+      accountSecurityRepo: FakeAccountSecurityRepo()
+    )
+    await vm.refreshPrivacy(userID: "alice")
+    XCTAssertNil(vm.setPrivacy(.account, enabled: true, userID: "bruno"))
+    let saving = vm.setPrivacy(.account, enabled: true, userID: "alice")
+    await vm.refreshPrivacy(userID: nil)
+    await saving?.value
+    XCTAssertNil(vm.privacyLoadedFor)
+    XCTAssertEqual(vm.privacy, .default)
+    XCTAssertTrue(vm.pendingPrivacy.isEmpty)
+    XCTAssertTrue(vm.failedPrivacy.isEmpty)
   }
 
   func testPrivacyChoicesLoadSaveAndRollBack() async {
