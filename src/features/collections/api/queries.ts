@@ -37,12 +37,15 @@ const runRead = async <T>(operation: string, fn: () => Promise<T>): Promise<T> =
 
 export const getUserCollections = async (
   uid: string,
-  limitCount: number = 50,
+  limitCount?: number,
 ): Promise<CollectionRead[]> => {
   const safeUid = validate(uidSchema, uid, { field: 'uid' });
-  const safeLimitCount = validate(collectionPageLimitSchema, safeLimit(limitCount, 50), {
-    field: 'limitCount',
-  });
+  const safeLimitCount =
+    limitCount === undefined
+      ? undefined
+      : validate(collectionPageLimitSchema, safeLimit(limitCount, 50), {
+          field: 'limitCount',
+        });
   return runRead('collections.getUserCollections', () =>
     getUserCollectionsRaw(safeUid, safeLimitCount),
   );

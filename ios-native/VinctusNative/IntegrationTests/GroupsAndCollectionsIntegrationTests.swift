@@ -315,6 +315,17 @@ final class GroupsIntegrationTests: EmulatorTestCase {
 }
 
 final class CollectionsIntegrationTests: EmulatorTestCase {
+  func testLibraryIncludesFoldersBeyondTheFirstFifty() async throws {
+    _ = try await makeUser("Mis carpetas")
+    let repo = FirebaseCollectionsRepo()
+    for number in 0..<51 {
+      try await repo.createCollection(name: "Carpeta " + String(number), icon: .folder)
+    }
+    let folders = try await repo.fetchCollections()
+    XCTAssertEqual(folders.count, 51)
+    XCTAssertTrue(folders.contains { $0.name == "Carpeta 0" })
+  }
+
   func testCreateFillEditAndDeleteACollection() async throws {
     _ = try await makeUser("Ana")
     let repo = FirebaseCollectionsRepo()

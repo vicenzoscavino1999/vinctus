@@ -6,18 +6,18 @@ import {
   getDoc as _getDoc,
   getDocs as _getDocs,
   limit,
-  limitToLast,
+  writeBatch,
   orderBy,
   query,
   serverTimestamp,
-  setDoc as _setDoc,
   Timestamp,
   updateDoc as _updateDoc,
   where,
   type FieldValue,
 } from 'firebase/firestore';
 import { trackFirestoreRead, trackFirestoreWrite } from '@/shared/lib/devMetrics';
-import { db } from '@/shared/lib/firebase';
+import { auth, db, functions } from '@/shared/lib/firebase';
+import { httpsCallable } from 'firebase/functions';
 import { COLLECTIONS, SUBCOLLECTIONS } from '@/shared/lib/firestore/firestoreContract';
 
 const DEFAULT_LIMIT = 30;
@@ -113,11 +113,6 @@ const getCountFromServer = ((...args: unknown[]) => {
   return (_getCountFromServer as (...innerArgs: unknown[]) => unknown)(...args);
 }) as typeof _getCountFromServer;
 
-const setDoc = ((...args: unknown[]) => {
-  trackFirestoreWrite('firestore.setDoc');
-  return (_setDoc as (...innerArgs: unknown[]) => unknown)(...args);
-}) as typeof _setDoc;
-
 const updateDoc = ((...args: unknown[]) => {
   trackFirestoreWrite('firestore.updateDoc');
   return (_updateDoc as (...innerArgs: unknown[]) => unknown)(...args);
@@ -130,7 +125,8 @@ const deleteDoc = ((...args: unknown[]) => {
 
 export async function createEvent(ownerId: string, input: CreateEventInput): Promise<string> {
   const eventRef = doc(collection(db, COLLECTIONS.events));
-  await setDoc(
+  const batch = writeBatch(db);
+  batch.set(
     eventRef,
     {
       title: input.title,
@@ -149,20 +145,12 @@ export async function createEvent(ownerId: string, input: CreateEventInput): Pro
     { merge: false },
   );
 
-  try {
-    const attendeeRef = doc(db, COLLECTIONS.events, eventRef.id, SUBCOLLECTIONS.attendees, ownerId);
-    await setDoc(
-      attendeeRef,
-      {
-        uid: ownerId,
-        joinedAt: serverTimestamp(),
-      } as EventAttendeeWrite,
-      { merge: false },
-    );
-  } catch (error) {
-    await deleteDoc(eventRef).catch(() => {});
-    throw error;
-  }
+  const attendeeRef = doc(eventRef, SUBCOLLECTIONS.attendees, ownerId);
+  batch.set(attendeeRef, {
+    uid: ownerId,
+    joinedAt: serverTimestamp(),
+  } satisfies EventAttendeeWrite);
+  await batch.commit();
   return eventRef.id;
 }
 
@@ -205,6 +193,7 @@ export async function getEvent(eventId: string): Promise<FirestoreEvent | null> 
 
 export async function getUpcomingEvents(
   limitCount: number = DEFAULT_LIMIT,
+  ownerId?: string,
 ): Promise<FirestoreEvent[]> {
   const now = Timestamp.now();
   const upcomingQuery = query(
@@ -236,61 +225,22 @@ export async function getUpcomingEvents(
       };
     });
 
-  if (!upcomingSnap.empty) {
-    return mapSnap(upcomingSnap);
-  }
-
-  try {
-    const recentSnap = await getDocs(
-      query(
-        collection(db, COLLECTIONS.events),
-        where('visibility', '==', 'public'),
-        orderBy('startAt', 'asc'),
-        limitToLast(limitCount),
-      ),
-    );
-    return mapSnap(recentSnap);
-  } catch (error) {
-    const code = (error as { code?: string })?.code;
-    if (code === 'failed-precondition') {
-      const fallbackScanLimit = Math.max(limitCount * 3, limitCount);
-      const fallbackSnap = await getDocs(
-        query(
-          collection(db, COLLECTIONS.events),
-          where('startAt', '>=', now),
-          orderBy('startAt', 'asc'),
-          limit(fallbackScanLimit),
-        ),
-      );
-      return mapSnap(fallbackSnap)
-        .filter((event) => event.visibility === 'public')
-        .slice(0, limitCount);
-    }
-    throw error;
-  }
+  const upcoming = mapSnap(upcomingSnap);
+  if (!ownerId) return upcoming;
+  const own = await getDocs(
+    query(collection(db, COLLECTIONS.events), where('createdBy', '==', ownerId)),
+  );
+  const privateEvents = mapSnap(own).filter(
+    (event) => event.visibility === 'private' && event.startAt && event.startAt >= now.toDate(),
+  );
+  return [...upcoming, ...privateEvents].sort(
+    (a, b) => a.startAt!.getTime() - b.startAt!.getTime(),
+  );
 }
 
 export async function joinEvent(eventId: string, uid: string): Promise<void> {
-  const eventSnap = await getDoc(doc(db, COLLECTIONS.events, eventId));
-  if (!eventSnap.exists()) {
-    throw new Error('Evento no encontrado');
-  }
-  const visibility = (eventSnap.data().visibility as EventVisibility) ?? 'public';
-  if (visibility !== 'public' && eventSnap.data().createdBy !== uid) {
-    throw new Error('Este evento es privado');
-  }
-
-  const attendeeRef = doc(db, COLLECTIONS.events, eventId, SUBCOLLECTIONS.attendees, uid);
-  const attendeeSnap = await getDoc(attendeeRef);
-  if (attendeeSnap.exists()) return;
-  await setDoc(
-    attendeeRef,
-    {
-      uid,
-      joinedAt: serverTimestamp(),
-    } as EventAttendeeWrite,
-    { merge: false },
-  );
+  if (auth.currentUser?.uid !== uid) throw new Error('Vuelve a iniciar sesión.');
+  await httpsCallable(functions, 'reserveEventSeat')({ eventId });
 }
 
 export async function leaveEvent(eventId: string, uid: string): Promise<void> {

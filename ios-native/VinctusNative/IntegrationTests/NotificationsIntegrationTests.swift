@@ -6,6 +6,17 @@ import XCTest
 /// Notifications against the emulators and the real rules: the owner answers requests and the
 /// recipient reads, marks and deletes activity, with the same writes as the web.
 final class NotificationsIntegrationTests: EmulatorTestCase {
+  func testMentionsFilterCanBeEnabledAndDisabledOnThisPhone() async throws {
+    _ = try await makeUser("Filtro de actividad")
+    let repo = FirebaseNotificationsRepo()
+    try await repo.setMentionsOnly(true)
+    let enabled = try await repo.readMentionsOnly()
+    XCTAssertTrue(enabled)
+    try await repo.setMentionsOnly(false)
+    let disabled = try await repo.readMentionsOnly()
+    XCTAssertFalse(disabled)
+  }
+
   func testTheOwnerAcceptsAGroupRequestAndTheMemberGetsIn() async throws {
     let bruno = try await makeUser("Bruno")
     let groupID = try await makeGroup(name: "Club privado", visibility: .private)
@@ -81,18 +92,23 @@ final class NotificationsIntegrationTests: EmulatorTestCase {
     let postID = try await publishPost("Noche de observación")
     let bruno = try await makeUser("Bruno")
     // A like notification written as the web writes it (`isValidNotificationCreate`).
-    try await Firestore.firestore().collection("notifications").addDocument(data: [
-      "type": "post_like",
-      "toUid": ana.uid,
-      "fromUid": bruno.uid,
-      "fromUserName": "Bruno",
-      "fromUserPhoto": NSNull(),
-      "postId": postID,
-      "postSnippet": NSNull(),
-      "commentText": NSNull(),
-      "createdAt": FieldValue.serverTimestamp(),
-      "read": false,
-    ])
+    let db = Firestore.firestore()
+    let batch = db.batch()
+    for _ in 0..<27 {
+      batch.setData([
+        "type": "post_like",
+        "toUid": ana.uid,
+        "fromUid": bruno.uid,
+        "fromUserName": "Bruno",
+        "fromUserPhoto": NSNull(),
+        "postId": postID,
+        "postSnippet": NSNull(),
+        "commentText": NSNull(),
+        "createdAt": FieldValue.serverTimestamp(),
+        "read": false,
+      ], forDocument: db.collection("notifications").document())
+    }
+    try await batch.commit()
 
     try await signIn(ana)
     let repo = FirebaseNotificationsRepo()
@@ -104,7 +120,12 @@ final class NotificationsIntegrationTests: EmulatorTestCase {
     let badge = try await repo.badgeCount()
     XCTAssertGreaterThanOrEqual(badge, 1)
 
-    try await repo.markRead(ids: [like.id])
+    let model = await NotificationsViewModel(repo: repo)
+    await model.loadActivity()
+    await model.markAllRead()
+    let unread = try await db.collection("notifications").whereField("toUid", isEqualTo: ana.uid)
+      .whereField("read", isEqualTo: false).getDocuments()
+    XCTAssertTrue(unread.isEmpty)
     let afterRead = try await repo.fetchActivity(limit: 20, after: nil)
     XCTAssertEqual(afterRead.items.first { $0.id == like.id }?.read, true)
 

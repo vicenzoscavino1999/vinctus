@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 
 import LoginScreen from '@/features/auth/components/LoginScreen';
 import PasswordResetActionScreen from '@/features/auth/components/PasswordResetActionScreen';
@@ -57,6 +57,7 @@ const AuthenticatedAppShell = lazy(() => import('@/app/routes/AuthenticatedAppSh
 // Inner app that uses auth context
 function AppContent() {
   const { user, loading } = useAuth();
+  const [completedUid, setCompletedUid] = useState<string | null>(null);
   const passwordResetAction = getPasswordResetAction();
 
   useEffect(() => {
@@ -74,7 +75,8 @@ function AppContent() {
   }
 
   // Check if onboarding is complete
-  const onboardingComplete = getStoredItem('vinctus_onboarding_complete') === 'true';
+  const onboardingKey = `vinctus_onboarding_complete:${user?.uid}`;
+  const onboardingComplete = completedUid === user?.uid || getStoredItem(onboardingKey) === 'true';
 
   // Show loading while checking auth
   if (loading) {
@@ -89,13 +91,13 @@ function AppContent() {
   // Show onboarding if not completed
   if (!onboardingComplete) {
     const handleOnboardingComplete = () => {
-      setStoredItem('vinctus_onboarding_complete', 'true');
-      window.location.reload(); // Simple reload to update state
+      setStoredItem(onboardingKey, 'true');
+      setCompletedUid(user.uid);
     };
 
     return (
       <Suspense fallback={<PageLoader />}>
-        <OnboardingFlow onComplete={handleOnboardingComplete} />
+        <OnboardingFlow key={user.uid} onComplete={handleOnboardingComplete} />
       </Suspense>
     );
   }

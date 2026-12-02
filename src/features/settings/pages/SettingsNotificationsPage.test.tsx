@@ -78,7 +78,6 @@ describe('SettingsNotificationsPage push alerts', () => {
 
     await waitFor(() =>
       expect(mockUpdateNotificationSettings).toHaveBeenCalledWith('user_a', {
-        ...notifications,
         pushEnabled: true,
       }),
     );

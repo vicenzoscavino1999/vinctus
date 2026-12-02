@@ -1,8 +1,24 @@
+import AVFoundation
 import XCTest
 @testable import VinctusNative
 
 /// Stories must match the web (`src/shared/lib/firestore/stories.ts`).
 final class StoriesTests: XCTestCase {
+  @MainActor
+  func testRewindingAStoryReturnsThePlayingVideoToItsFirstFrame() async throws {
+    let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "chat-video", withExtension: "mp4"))
+    let asset = AVURLAsset(url: url)
+    let duration = try await asset.load(.duration)
+    let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+    let halfway = CMTimeMultiplyByFloat64(duration, multiplier: 0.5)
+    let advanced = await player.seek(to: halfway, toleranceBefore: .zero, toleranceAfter: .zero)
+    XCTAssertTrue(advanced)
+    XCTAssertGreaterThan(player.currentTime().seconds, 0)
+    let rewound = await StoryViewer.rewind(player)
+    XCTAssertTrue(rewound)
+    XCTAssertEqual(player.currentTime().seconds, 0, accuracy: 0.02)
+  }
+
   private func story(_ id: String, owner: String, minutesAgo: Double) -> Story {
     let created = Date().addingTimeInterval(-minutesAgo * 60)
     return Story(

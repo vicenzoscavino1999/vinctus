@@ -149,8 +149,12 @@ const deleteDoc = ((...args: unknown[]) => {
   return (_deleteDoc as (...innerArgs: unknown[]) => unknown)(...args);
 }) as typeof _deleteDoc;
 
-export const getGroups = async (): Promise<FirestoreGroup[]> => {
-  const snapshot = await getDocs(query(groupsCollection, limit(SMALL_LIST_LIMIT)));
+export const getGroups = async (name?: string): Promise<FirestoreGroup[]> => {
+  const snapshot = await getDocs(
+    name
+      ? query(groupsCollection, where('name', '==', name), limit(SMALL_LIST_LIMIT))
+      : query(groupsCollection, limit(SMALL_LIST_LIMIT)),
+  );
   return snapshot.docs.map((docSnap) => {
     const data = docSnap.data();
     return {

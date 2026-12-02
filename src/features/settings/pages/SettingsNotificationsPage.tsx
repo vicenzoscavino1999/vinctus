@@ -73,13 +73,13 @@ const SettingsNotificationsPage = () => {
     void loadSettings();
   }, [loadSettings]);
 
-  const handleUpdate = async (next: NotificationSettings) => {
+  const handleUpdate = async (patch: Partial<NotificationSettings>) => {
     if (!user || saving || loading || loadError) return;
     const previous = settings;
-    setSettings(next);
+    setSettings({ ...settings, ...patch });
     setSaving(true);
     try {
-      await updateNotificationSettings(user.uid, next);
+      await updateNotificationSettings(user.uid, patch);
       // The bell's count follows "Solo menciones".
       notifyNotificationsUpdated();
     } catch (error) {
@@ -97,7 +97,7 @@ const SettingsNotificationsPage = () => {
     const result = await push.toggle();
     if (result === 'on') {
       // Push off for the whole account would keep this browser quiet too.
-      if (!settings.pushEnabled) await handleUpdate({ ...settings, pushEnabled: true });
+      if (!settings.pushEnabled) await handleUpdate({ pushEnabled: true });
       showToast('Avisos activados en este navegador.', 'success');
     } else if (result === 'denied') {
       showToast('El navegador no dio permiso para mostrar avisos.', 'error');
@@ -166,7 +166,7 @@ const SettingsNotificationsPage = () => {
               label="Solo menciones"
               detail="Te avisamos solo cuando alguien te menciona con @"
               checked={settings.mentionsOnly}
-              onChange={() => handleUpdate({ ...settings, mentionsOnly: !settings.mentionsOnly })}
+              onChange={() => handleUpdate({ mentionsOnly: !settings.mentionsOnly })}
               disabled={disabled}
             />
           </SettingsGroup>

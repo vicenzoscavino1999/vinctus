@@ -27,7 +27,6 @@ export type ConnectionsList<T> = {
 };
 
 const loadCollaborations = () => getCollaborations();
-const loadEvents = () => getUpcomingEvents(UPCOMING_EVENTS_LIMIT);
 
 /**
  * Everything Conexiones shows. Projects, encounters, the reader's blocked accounts and the
@@ -40,7 +39,9 @@ export function useConnections(uid: string | null) {
     uid ? getBlockedUsers(uid).catch(() => [] as string[]) : Promise.resolve([] as string[]),
   );
   const collaborations = useSessionResource('connections:collaborations', loadCollaborations);
-  const events = useSessionResource('connections:events', loadEvents);
+  const events = useSessionResource(`connections:events:${uid ?? 'public'}`, () =>
+    getUpcomingEvents(UPCOMING_EVENTS_LIMIT, uid ?? undefined),
+  );
   // Kept functional if it fails: the buttons then just offer "Solicitar".
   const sent = useSessionResource(uid ? `connections:sent:${uid}` : null, () =>
     uid ? getSentCollaborationRequestIds(uid) : Promise.resolve([] as string[]),

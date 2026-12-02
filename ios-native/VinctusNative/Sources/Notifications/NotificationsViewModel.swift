@@ -19,6 +19,7 @@ final class NotificationsViewModel: ObservableObject {
   @Published private(set) var loadingKinds: Set<IncomingRequest.Kind> = Set(IncomingRequest.Kind.allCases)
   @Published private(set) var failedKinds: Set<IncomingRequest.Kind> = []
   @Published private(set) var busyIDs: Set<String> = []
+  @Published private(set) var allPagesRead = false
   @Published private(set) var isMarkingAll = false
   @Published var filter: ActivityFilter = .all
   /// Ajustes > Notificaciones > "Solo menciones": the activity is only mentions.
@@ -93,6 +94,7 @@ final class NotificationsViewModel: ObservableObject {
       let (items, nextCursor, hasMore) = try await fetchVisiblePages(after: nil)
       guard current == generation else { return }
       activity = items
+      allPagesRead = false
       cursor = nextCursor
       hasMoreActivity = hasMore
       activityState = .ready
@@ -183,12 +185,21 @@ final class NotificationsViewModel: ObservableObject {
 
   func markAllRead() async {
     let ids = Set(activity.filter { !$0.read }.map(\.id))
-    guard !ids.isEmpty, !isMarkingAll else { return }
+    guard !ids.isEmpty || hasMoreActivity, !isMarkingAll else { return }
     isMarkingAll = true
     defer { isMarkingAll = false }
     setRead(true, ids: ids)
     do {
       try await repo.markRead(ids: Array(ids))
+      var next = hasMoreActivity ? cursor : nil
+      while let start = next {
+        let (items, after, more) = try await fetchVisiblePages(after: start)
+        let unread = items.filter { !$0.read }.map(\.id)
+        if !unread.isEmpty { try await repo.markRead(ids: unread) }
+        next = more ? after : nil
+      }
+      setRead(true, ids: Set(activity.map(\.id)))
+      allPagesRead = true
       NotificationCenter.default.post(name: .vinctusNotificationsChanged, object: nil)
     } catch {
       setRead(false, ids: ids)
@@ -230,9 +241,10 @@ final class NotificationsViewModel: ObservableObject {
 
   // MARK: Requests
 
-  func accept(_ request: IncomingRequest) async {
+  func accept(_ request: IncomingRequest, onCollaborationAccepted: (() async -> Void)? = nil) async {
     await answer(request) {
       try await self.repo.accept(request)
+      if request.kind == .collaboration { await onCollaborationAccepted?() }
     }
   }
 
