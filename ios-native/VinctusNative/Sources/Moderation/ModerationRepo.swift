@@ -280,3 +280,19 @@ final class FirebaseModerationRepo: ModerationRepo {
   }
 }
 
+
+#if SCREENSHOTS
+/// Demo accounts have their own block list, just like the sample chat and people.
+actor SampleModerationRepo: ModerationRepo {
+  private var blocked: Set<String> = []
+  private var reports: [(ReportTarget, ReportReason, String?)] = []
+
+  func report(_ target: ReportTarget, reason: ReportReason, details: String?) async throws {
+    reports.append((target, reason, details))
+  }
+
+  func fetchBlockedUserIDs() async throws -> Set<String> { blocked }
+  func blockUser(_ blockedUID: String) async throws { blocked.insert(blockedUID) }
+  func unblockUser(_ blockedUID: String) async throws { blocked.remove(blockedUID) }
+}
+#endif

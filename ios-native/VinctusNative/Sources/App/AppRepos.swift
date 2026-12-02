@@ -137,7 +137,12 @@ enum AppRepos {
     #endif
     return FirebaseSavedPostsRepo()
   }
-  static func moderation() -> ModerationRepo { FirebaseModerationRepo() }
+  static func moderation() -> ModerationRepo {
+    #if SCREENSHOTS
+    if isDemo { return SampleModerationRepo() }
+    #endif
+    return FirebaseModerationRepo()
+  }
   static func ai() -> AIRepo {
     #if SCREENSHOTS
     if isDemo { return SampleAIRepo() }
