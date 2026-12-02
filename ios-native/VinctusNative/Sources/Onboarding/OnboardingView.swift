@@ -20,6 +20,7 @@ final class OnboardingViewModel: ObservableObject {
   static let minInterests = 2
   static let groupsToShow = 6
 
+  @Published private(set) var failedSelections: [String] = []
   @Published var step = 0
   @Published private(set) var interests: [String] = []
   @Published private(set) var groups: [GroupSummary]?
@@ -77,10 +78,12 @@ final class OnboardingViewModel: ObservableObject {
     defer { isFinishing = false }
     guard let uid else { return }
     for categoryID in interests {
-      try? await profileContentRepo.setCategoryFollowed(true, categoryID: categoryID)
+      do { try await profileContentRepo.setCategoryFollowed(true, categoryID: categoryID) }
+      catch { failedSelections.append(InterestCategory.title(for: categoryID)) }
     }
     for groupID in selectedGroups {
-      try? await groupsRepo.joinGroup(groupID: groupID, uid: uid)
+      do { try await groupsRepo.joinGroup(groupID: groupID, uid: uid) }
+      catch { failedSelections.append(groups?.first { $0.id == groupID }?.name ?? groupID) }
     }
   }
 }
@@ -341,35 +344,40 @@ struct OnboardingView: View {
 
   private var footer: some View {
     VStack(spacing: 6) {
-      Button {
-        if vm.step < 2 {
-          vm.step += 1
-        } else {
-          Task {
-            await vm.finish(uid: authVM.currentUserID)
-            onFinished()
+      if !vm.failedSelections.isEmpty {
+        Text("Quedaron pendientes: " + vm.failedSelections.joined(separator: ", "))
+        Button("Continuar a Vinctus", action: onFinished)
+      } else {
+        Button {
+          if vm.step < 2 {
+            vm.step += 1
+          } else {
+            Task {
+              await vm.finish(uid: authVM.currentUserID)
+              if vm.failedSelections.isEmpty { onFinished() }
+            }
           }
+        } label: {
+          HStack(spacing: 8) {
+            if vm.isFinishing { ProgressView().tint(.black) }
+            Text(primaryTitle)
+          }
+          .font(.headline)
+          .foregroundStyle(.black)
+          .frame(maxWidth: .infinity)
+          .frame(height: 52)
+          .background(VinctusTokens.Color.accent.opacity(vm.canContinue ? 1 : 0.4), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-      } label: {
-        HStack(spacing: 8) {
-          if vm.isFinishing { ProgressView().tint(.black) }
-          Text(primaryTitle)
-        }
-        .font(.headline)
-        .foregroundStyle(.black)
-        .frame(maxWidth: .infinity)
-        .frame(height: 52)
-        .background(VinctusTokens.Color.accent.opacity(vm.canContinue ? 1 : 0.4), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-      }
-      .buttonStyle(.plain)
-      .disabled(!vm.canContinue || vm.isFinishing)
+        .buttonStyle(.plain)
+        .disabled(!vm.canContinue || vm.isFinishing)
 
-      if vm.step > 0 {
-        Button("Atrás") { vm.step -= 1 }
-          .font(.subheadline)
-          .foregroundStyle(VinctusTokens.Color.textMuted)
-          .disabled(vm.isFinishing)
-          .padding(.vertical, 6)
+        if vm.step > 0 {
+          Button("Atrás") { vm.step -= 1 }
+            .font(.subheadline)
+            .foregroundStyle(VinctusTokens.Color.textMuted)
+            .disabled(vm.isFinishing)
+            .padding(.vertical, 6)
+        }
       }
     }
     .padding(.horizontal, VinctusTokens.Spacing.lg)

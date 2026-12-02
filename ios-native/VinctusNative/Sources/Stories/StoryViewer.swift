@@ -110,6 +110,9 @@ struct StoryViewer: View {
       Text(vm.errorMessage ?? "")
     }
     .onChange(of: isConfirmingDelete) { _, showing in isPaused = showing }
+    .onChange(of: isPaused) { _, paused in
+      if paused { player?.pause() } else { player?.play() }
+    }
     .task(id: story?.id) { await play() }
     .onDisappear {
       player?.pause()
@@ -314,7 +317,8 @@ struct StoryViewer: View {
       groupIndex -= 1
       storyIndex = max((groups[groupIndex].stories.count) - 1, 0)
     } else {
-      // Already at the very first story: start it over (the running timer keeps going).
+      player?.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+      player?.play()
       progress = 0
     }
   }

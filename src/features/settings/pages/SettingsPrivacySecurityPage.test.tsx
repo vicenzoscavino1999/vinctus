@@ -114,10 +114,7 @@ describe('SettingsPrivacySecurityPage', () => {
 
     fireEvent.click(searchSwitch);
     await waitFor(() =>
-      expect(mockUpdatePrivacySettings).toHaveBeenCalledWith(
-        'user_a',
-        expect.objectContaining({ showInSearch: false, allowDirectMessages: true }),
-      ),
+      expect(mockUpdatePrivacySettings).toHaveBeenCalledWith('user_a', { showInSearch: false }),
     );
     expect(searchSwitch).toHaveAttribute('aria-checked', 'false');
 
@@ -125,10 +122,9 @@ describe('SettingsPrivacySecurityPage', () => {
     await waitFor(() => expect(dmSwitch).not.toBeDisabled());
     fireEvent.click(dmSwitch);
     await waitFor(() =>
-      expect(mockUpdatePrivacySettings).toHaveBeenLastCalledWith(
-        'user_a',
-        expect.objectContaining({ showInSearch: false, allowDirectMessages: false }),
-      ),
+      expect(mockUpdatePrivacySettings).toHaveBeenLastCalledWith('user_a', {
+        allowDirectMessages: false,
+      }),
     );
     expect(screen.getByText('Solo pueden escribirte las personas que sigues')).toBeInTheDocument();
   });

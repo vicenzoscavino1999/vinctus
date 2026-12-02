@@ -47,6 +47,7 @@ export function useActivityFeed(uid: string, blocked: BlockedUsers) {
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [allPagesRead, setAllPagesRead] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const [mentionsOnly, setMentionsOnly] = useState(false);
   const request = useRef(0);
@@ -100,6 +101,7 @@ export function useActivityFeed(uid: string, blocked: BlockedUsers) {
         } while (collected.length === 0 && morePages && attempts <= MAX_BLOCKED_SKIP_PAGES);
 
         setItems((previous) => (more ? mergeById(previous, collected) : collected));
+        if (!more || collected.some((item) => !item.read)) setAllPagesRead(false);
         setCursor(next ?? null);
         setHasMore(morePages);
         setStatus('ready');
@@ -179,12 +181,25 @@ export function useActivityFeed(uid: string, blocked: BlockedUsers) {
 
   const markAllRead = useCallback(async () => {
     const ids = items.filter((item) => !item.read).map((item) => item.id);
-    if (ids.length === 0 || markingAll) return;
+    if ((!ids.length && !hasMore) || markingAll) return;
     const unread = new Set(ids);
     setMarkingAll(true);
     setItems((previous) => previous.map((item) => ({ ...item, read: true })));
     try {
       await markAllNotificationsRead(ids);
+      let next = hasMore ? cursor : null;
+      const hidden = await blocked.get();
+      while (next) {
+        const page = await getUserActivity(uid, 50, next, { mentionsOnly });
+        await markAllNotificationsRead(
+          page.items
+            .filter((item) => !item.read && !hidden.has(item.fromUid))
+            .map((item) => item.id),
+        );
+        next = page.hasMore ? page.lastDoc : null;
+      }
+      setItems((previous) => previous.map((item) => ({ ...item, read: true })));
+      setAllPagesRead(true);
       notifyNotificationsUpdated();
       toast.current('Notificaciones marcadas como leídas.', 'success');
     } catch (error) {
@@ -196,7 +211,7 @@ export function useActivityFeed(uid: string, blocked: BlockedUsers) {
     } finally {
       setMarkingAll(false);
     }
-  }, [items, markingAll]);
+  }, [items, markingAll, hasMore, cursor, blocked, uid, mentionsOnly]);
 
   return {
     items,
@@ -205,6 +220,7 @@ export function useActivityFeed(uid: string, blocked: BlockedUsers) {
     hasMore,
     loadingMore,
     markingAll,
+    allPagesRead,
     pendingKeys,
     reload,
     loadMore,

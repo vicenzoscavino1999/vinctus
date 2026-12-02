@@ -49,10 +49,10 @@ export const updateNotificationSettings = async (
 
 export const updatePrivacySettings = async (
   uid: string,
-  settings: PrivacySettings,
+  settings: Partial<PrivacySettings>,
 ): Promise<void> => {
   const safeUid = validate(uidSchema, uid, { field: 'uid' });
-  const safeSettings = validate(privacySettingsSchema, settings, { field: 'settings' });
+  const safeSettings = validate(privacySettingsSchema.partial(), settings, { field: 'settings' });
   return runWrite('settings.updatePrivacySettings', () =>
     updatePrivacySettingsRaw(safeUid, safeSettings),
   );

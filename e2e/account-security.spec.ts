@@ -108,6 +108,11 @@ test.describe('Account and security flows', () => {
     await page.locator('input[type="password"]').fill('password123');
     await page.getByRole('button', { name: /Crear Cuenta/i }).click();
 
+    await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+    await page.locator('button[aria-pressed]').nth(0).click();
+    await page.locator('button[aria-pressed]').nth(1).click();
+    await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+    await page.getByRole('button', { name: 'Empezar', exact: true }).click();
     await waitForAuthenticatedShell(page);
 
     await page.goto('/settings');

@@ -2,7 +2,11 @@ const DEFAULT_EMAIL = process.env.LHCI_AUTH_EMAIL || 'alice@vinctus.local';
 const DEFAULT_PASSWORD = process.env.LHCI_AUTH_PASSWORD || 'password123';
 
 const isLoggedIn = async (page) => {
-  const selectors = ['button[aria-label*="Crear"]', '[aria-label*="Descub"]', '[aria-label*="Convers"]'];
+  const selectors = [
+    'button[aria-label*="Crear"]',
+    '[aria-label*="Descub"]',
+    '[aria-label*="Convers"]',
+  ];
   for (const selector of selectors) {
     if (await page.$(selector)) {
       return true;
@@ -19,7 +23,8 @@ module.exports = async (browser, context = {}) => {
 
   try {
     await page.evaluateOnNewDocument(() => {
-      localStorage.setItem('vinctus_onboarding_complete', 'true');
+      for (const uid of ['user_a', 'user_b', 'user_c'])
+        localStorage.setItem(`vinctus_onboarding_complete:${uid}`, 'true');
     });
 
     await page.goto(`${baseUrl}/`, { waitUntil: 'domcontentloaded' });

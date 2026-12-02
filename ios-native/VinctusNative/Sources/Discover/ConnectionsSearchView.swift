@@ -6,6 +6,7 @@ struct ConnectionsSearchView: View {
   @StateObject private var vm: DiscoverViewModel
   @StateObject private var suggestedGroups: GroupSuggestionsViewModel
 
+  @State private var exactMatches: [GroupSummary] = []
   @State private var openedGroupID: String?
 
   private let profileRepo: ProfileRepo
@@ -58,6 +59,16 @@ struct ConnectionsSearchView: View {
     .background(VinctusTokens.Color.background)
     .onChange(of: vm.searchText) { _, newValue in
       vm.handleSearchTextChange(newValue)
+    }
+    .task(id: vm.searchText) {
+      exactMatches = []
+      let name = vm.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard name.count >= 2 else { return }
+      do {
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let matches = try await groupsRepo.groupsNamed(name)
+        if !Task.isCancelled { exactMatches = matches }
+      } catch { /* Keep the locally matched suggestions available. */ }
     }
     .task(id: authVM.currentUserID) {
       if authVM.currentUserID == nil && !AppRepos.isDemo {
@@ -203,7 +214,9 @@ struct ConnectionsSearchView: View {
 
   /// Short queries (under two letters) show every group, like the people search.
   private var filteredGroups: [GroupSummary] {
-    suggestedGroups.filtered(by: vm.isSearchActive ? vm.searchText : "")
+    let exact = exactMatches.filter { $0.name == vm.searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+    let ids = Set(exact.map(\.id))
+    return exact + suggestedGroups.filtered(by: vm.isSearchActive ? vm.searchText : "").filter { !ids.contains($0.id) }
   }
 
   @ViewBuilder

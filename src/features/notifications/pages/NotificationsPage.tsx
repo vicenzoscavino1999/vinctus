@@ -48,7 +48,7 @@ function NotificationsSession({ uid }: { uid: string }) {
           </h1>
         </div>
         <div className="flex items-center gap-1.5">
-          {tab === 'activity' && unreadRows > 0 && (
+          {tab === 'activity' && (unreadRows > 0 || (feed.hasMore && !feed.allPagesRead)) && (
             <button
               type="button"
               onClick={() => void feed.markAllRead()}

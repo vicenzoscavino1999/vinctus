@@ -81,7 +81,10 @@ final class NotificationsIntegrationTests: EmulatorTestCase {
     let postID = try await publishPost("Noche de observación")
     let bruno = try await makeUser("Bruno")
     // A like notification written as the web writes it (`isValidNotificationCreate`).
-    try await Firestore.firestore().collection("notifications").addDocument(data: [
+    let db = Firestore.firestore()
+    let batch = db.batch()
+    for _ in 0..<27 {
+      batch.setData([
       "type": "post_like",
       "toUid": ana.uid,
       "fromUid": bruno.uid,
@@ -92,7 +95,9 @@ final class NotificationsIntegrationTests: EmulatorTestCase {
       "commentText": NSNull(),
       "createdAt": FieldValue.serverTimestamp(),
       "read": false,
-    ])
+      ], forDocument: db.collection("notifications").document())
+    }
+    try await batch.commit()
 
     try await signIn(ana)
     let repo = FirebaseNotificationsRepo()
@@ -104,7 +109,12 @@ final class NotificationsIntegrationTests: EmulatorTestCase {
     let badge = try await repo.badgeCount()
     XCTAssertGreaterThanOrEqual(badge, 1)
 
-    try await repo.markRead(ids: [like.id])
+    let model = await NotificationsViewModel(repo: repo)
+    await model.loadActivity()
+    await model.markAllRead()
+    let unread = try await db.collection("notifications").whereField("toUid", isEqualTo: ana.uid)
+      .whereField("read", isEqualTo: false).getDocuments()
+    XCTAssertTrue(unread.isEmpty)
     let afterRead = try await repo.fetchActivity(limit: 20, after: nil)
     XCTAssertEqual(afterRead.items.first { $0.id == like.id }?.read, true)
 

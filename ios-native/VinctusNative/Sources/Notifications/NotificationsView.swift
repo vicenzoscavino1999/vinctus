@@ -12,6 +12,12 @@ struct NotificationsView: View {
   @State private var requestFilter: IncomingRequest.Kind?
   @State private var openedUserID: String?
   @State private var openedPost: FeedItem?
+  private struct CollaborationChat: Hashable {
+    let id: String
+    let name: String
+    let uid: String
+  }
+  @State private var collaborationChat: CollaborationChat?
   @State private var openingPostID: String?
 
   init(repo: NotificationsRepo = AppRepos.notifications()) {
@@ -38,7 +44,7 @@ struct NotificationsView: View {
     .navigationTitle("Notificaciones")
     .navigationBarTitleDisplayMode(.large)
     .toolbar {
-      if tab == .activity, vm.unreadRows > 0 {
+      if tab == .activity, vm.unreadRows > 0 || (vm.hasMoreActivity && !vm.allPagesRead) {
         ToolbarItem(placement: .topBarTrailing) {
           Button {
             Task { await vm.markAllRead() }
@@ -70,6 +76,10 @@ struct NotificationsView: View {
     .animation(.easeOut(duration: 0.2), value: vm.message)
     .navigationDestination(item: $openedUserID) { userID in
       ProfileView(repo: AppRepos.profile(), userID: userID)
+    }
+    .navigationDestination(item: $collaborationChat) { chat in
+      ConversationView(repo: AppRepos.chat(), profileRepo: AppRepos.profile(),
+        conversationID: chat.id, title: chat.name, otherUserID: chat.uid)
     }
     .navigationDestination(item: $openedPost) { item in
       PostDetailView(item: item, profileRepo: AppRepos.profile(), commentsRepo: AppRepos.postComments())
@@ -332,7 +342,19 @@ struct NotificationsView: View {
             request: request,
             isBusy: vm.busyIDs.contains(request.id),
             onOpenProfile: { openedUserID = request.fromUID },
-            onAccept: { Task { await vm.accept(request) } },
+            onAccept: {
+              Task {
+                await vm.accept(request) {
+                  do {
+                    let id = try await AppRepos.chat().openDirectConversation(with: request.fromUID)
+                    collaborationChat = CollaborationChat(id: id, name: request.name, uid: request.fromUID)
+                  } catch {
+                    vm.message = "Solicitud aceptada. Puedes contactar a " + request.name + " desde su perfil."
+                    openedUserID = request.fromUID
+                  }
+                }
+              }
+            },
             onReject: { Task { await vm.reject(request) } }
           )
           .listRowSeparator(.hidden)

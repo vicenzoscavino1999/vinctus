@@ -122,7 +122,8 @@ const isLoggedIn = async (page) => {
 const login = async (page) => {
   await page.addInitScript(() => {
     localStorage.clear();
-    localStorage.setItem('vinctus_onboarding_complete', 'true');
+    for (const uid of ['user_a', 'user_b', 'user_c'])
+      localStorage.setItem(`vinctus_onboarding_complete:${uid}`, 'true');
   });
   await page.goto(`${baseUrl}/`);
 
@@ -269,7 +270,10 @@ const waitForScreenReady = async (page, kind) => {
     return;
   }
   if (kind === 'profile') {
-    await page.getByRole('button', { name: /Editar Perfil/i }).first().waitFor({ timeout: 20000 });
+    await page
+      .getByRole('button', { name: /Editar Perfil/i })
+      .first()
+      .waitFor({ timeout: 20000 });
   }
 };
 

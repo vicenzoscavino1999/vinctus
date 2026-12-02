@@ -34,11 +34,16 @@ const runRead = async <T>(operation: string, fn: () => Promise<T>): Promise<T> =
   }
 };
 
-export const getUpcomingEvents = async (limitCount: number = 30): Promise<FirestoreEvent[]> => {
+export const getUpcomingEvents = async (
+  limitCount: number = 30,
+  ownerId?: string,
+): Promise<FirestoreEvent[]> => {
   const safeLimitCount = validate(eventPageLimitSchema, safeLimit(limitCount, 30), {
     field: 'limitCount',
   });
-  return runRead('events.getUpcomingEvents', () => getUpcomingEventsRaw(safeLimitCount));
+  return runRead('events.getUpcomingEvents', () =>
+    ownerId ? getUpcomingEventsRaw(safeLimitCount, ownerId) : getUpcomingEventsRaw(safeLimitCount),
+  );
 };
 
 export const isEventAttendee = async (eventId: string, uid: string): Promise<boolean> => {

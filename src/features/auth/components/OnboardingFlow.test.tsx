@@ -63,7 +63,7 @@ describe('OnboardingFlow', () => {
     render(<OnboardingFlow onComplete={onComplete} />);
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
-    expect(localStorage.getItem('vinctus_onboarding_complete')).toBe('true');
+    expect(localStorage.getItem('vinctus_onboarding_complete:u1')).toBe('true');
     expect(screen.queryByText(/Bienvenido a/)).not.toBeInTheDocument();
   });
 
@@ -96,7 +96,7 @@ describe('OnboardingFlow', () => {
     expect(api.followCategoryWithSync).toHaveBeenCalledWith(second.id, 'u1');
     expect(api.joinPublicGroup).toHaveBeenCalledWith('g_match', 'u1');
     expect(api.joinPublicGroup).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(localStorage.getItem('vinctus_interests') ?? '[]')).toEqual([
+    expect(JSON.parse(localStorage.getItem('vinctus_interests:u1') ?? '[]')).toEqual([
       first.id,
       second.id,
     ]);

@@ -105,13 +105,13 @@ const SettingsPrivacySecurityPage = () => {
     void loadBlockedUsers();
   }, [loadSettings, loadBlockedUsers]);
 
-  const handleUpdate = async (next: PrivacySettings) => {
+  const handleUpdate = async (patch: Partial<PrivacySettings>) => {
     if (!user || saving || loading || loadError) return;
     const previous = settings;
-    setSettings(next);
+    setSettings({ ...settings, ...patch });
     setSaving(true);
     try {
-      await updatePrivacySettings(user.uid, next);
+      await updatePrivacySettings(user.uid, patch);
     } catch (error) {
       console.error('Error saving privacy settings:', error);
       setSettings(previous);
@@ -180,7 +180,7 @@ const SettingsPrivacySecurityPage = () => {
 
   const toggle = (
     key: 'allowDirectMessages' | 'showOnlineStatus' | 'showLastActive' | 'showInSearch',
-  ) => handleUpdate({ ...settings, [key]: !settings[key] });
+  ) => handleUpdate({ [key]: !settings[key] });
 
   return (
     <div className="fade-in mx-auto max-w-2xl pb-24">
@@ -222,7 +222,6 @@ const SettingsPrivacySecurityPage = () => {
                   checked={settings.accountVisibility === 'private'}
                   onChange={() =>
                     handleUpdate({
-                      ...settings,
                       accountVisibility:
                         settings.accountVisibility === 'private' ? 'public' : 'private',
                     })

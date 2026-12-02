@@ -1,3 +1,4 @@
+import FirebaseFirestore
 import SwiftUI
 import UIKit
 
@@ -10,7 +11,44 @@ struct PushSettingsSection: View {
   @State private var message: String?
   @State private var requestedValue: Bool?
 
+  @State private var mentionsOnly: Bool?
+  @State private var savingMentions = false
+  @State private var mentionsError: String?
+
   var body: some View {
+    Section {
+      Toggle("Solo menciones", isOn: Binding(
+        get: { mentionsOnly ?? false },
+        set: { value in
+          guard let userID, let previous = mentionsOnly, !savingMentions else { return }
+          mentionsOnly = value
+          if AppRepos.isDemo { return }
+          savingMentions = true
+          mentionsError = nil
+          Task {
+            do {
+              try await Firestore.firestore().collection(FirestoreCollections.users).document(userID)
+                .updateData(["settings.notifications.mentionsOnly": value])
+            } catch {
+              if self.userID == userID {
+                mentionsOnly = previous
+                mentionsError = "No se pudo guardar el cambio."
+              }
+            }
+            savingMentions = false
+          }
+        }
+      )).disabled(mentionsOnly == nil || savingMentions)
+      if let mentionsError {
+        Text(mentionsError).font(.footnote).foregroundStyle(.red)
+        if mentionsOnly == nil { Button("Reintentar") { Task { await loadMentions() } } }
+      }
+    } header: {
+      Text("Actividad y notificaciones")
+    } footer: {
+      Text("Muestra solo menciones en Actividad. Seguirás recibiendo solicitudes.")
+    }
+    .task(id: userID) { await loadMentions() }
     if registrar.isAvailable {
       Section {
         Toggle(
@@ -63,6 +101,22 @@ struct PushSettingsSection: View {
         // Back from iPhone Settings, where alerts may have been allowed or blocked.
         if phase == .active { Task { await registrar.refreshAuthorization() } }
       }
+    }
+  }
+
+  private func loadMentions() async {
+    mentionsOnly = nil
+    mentionsError = nil
+    guard let userID else { return }
+    if AppRepos.isDemo { mentionsOnly = false; return }
+    do {
+      let data = try await Firestore.firestore().collection(FirestoreCollections.users).document(userID)
+        .getDocument().data()
+      guard !Task.isCancelled else { return }
+      let settings = data?["settings"] as? [String: Any]
+      mentionsOnly = (settings?["notifications"] as? [String: Any])?["mentionsOnly"] as? Bool ?? false
+    } catch {
+      if !Task.isCancelled { mentionsError = "No se pudo cargar la preferencia." }
     }
   }
 

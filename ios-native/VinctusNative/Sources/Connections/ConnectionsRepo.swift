@@ -1,5 +1,6 @@
 import FirebaseAuth
 import FirebaseCore
+import FirebaseFunctions
 import FirebaseFirestore
 import Foundation
 
@@ -232,6 +233,8 @@ enum ConnectionsRepoError: LocalizedError, Equatable {
   case requestAlreadyAccepted
   case encounterNotFound
   case privateEncounter
+  case fullEncounter
+  case endedEncounter
 
   var errorDescription: String? {
     switch self {
@@ -241,6 +244,8 @@ enum ConnectionsRepoError: LocalizedError, Equatable {
     case .requestAlreadySent: return "Ya enviaste una solicitud para este proyecto."
     case .requestAlreadyAccepted: return "Esta solicitud ya fue aceptada."
     case .encounterNotFound: return "Encuentro no encontrado."
+    case .fullEncounter: return "Aforo completo."
+    case .endedEncounter: return "El encuentro ya terminó."
     case .privateEncounter: return "Este encuentro es privado."
     }
   }
@@ -411,16 +416,14 @@ final class FirebaseConnectionsRepo: ConnectionsRepo {
       .order(by: "startAt")
       .limit(to: pageSize)
       .getDocuments()
-    if !upcoming.isEmpty {
-      return upcoming.documents.map { Self.encounter(id: $0.documentID, data: $0.data()) }
+    var result = upcoming.documents.map { Self.encounter(id: $0.documentID, data: $0.data()) }
+    if let uid = Auth.auth().currentUser?.uid {
+      let own = try await db.collection(FirestoreCollections.events)
+        .whereField("createdBy", isEqualTo: uid).getDocuments()
+      result += own.documents.map { Self.encounter(id: $0.documentID, data: $0.data()) }
+        .filter { !$0.isPublic && ($0.startAt ?? .distantPast) >= Date() }
     }
-    // Like the web: with nothing upcoming, show the latest public ones.
-    let recent = try await db.collection(FirestoreCollections.events)
-      .whereField("visibility", isEqualTo: "public")
-      .order(by: "startAt")
-      .limit(toLast: pageSize)
-      .getDocuments()
-    return recent.documents.map { Self.encounter(id: $0.documentID, data: $0.data()) }
+    return result.sorted { ($0.startAt ?? .distantPast) < ($1.startAt ?? .distantPast) }
   }
 
   static func encounter(id: String, data: [String: Any]) -> Encounter {
@@ -460,14 +463,11 @@ final class FirebaseConnectionsRepo: ConnectionsRepo {
     guard let valid = draft.validated() else { throw ConnectionsRepoError.invalidDraft }
     let db = try db()
     let ref = db.collection(FirestoreCollections.events).document()
-    try await ref.setData(Self.encounterPayload(valid, ownerID: ownerID))
-    do {
-      try await ref.collection(FirestoreSubcollections.attendees).document(ownerID)
-        .setData(["uid": ownerID, "joinedAt": FieldValue.serverTimestamp()])
-    } catch {
-      try? await ref.delete()
-      throw error
-    }
+    let batch = db.batch()
+    batch.setData(Self.encounterPayload(valid, ownerID: ownerID), forDocument: ref)
+    batch.setData(["uid": ownerID, "joinedAt": FieldValue.serverTimestamp()],
+      forDocument: ref.collection(FirestoreSubcollections.attendees).document(ownerID))
+    try await batch.commit()
     return ref.documentID
   }
 
@@ -478,15 +478,13 @@ final class FirebaseConnectionsRepo: ConnectionsRepo {
   }
 
   func joinEncounter(encounterID: String, uid: String) async throws {
-    let eventRef = try db().collection(FirestoreCollections.events).document(encounterID)
-    let event = try await eventRef.getDocument()
-    guard let data = event.data() else { throw ConnectionsRepoError.encounterNotFound }
-    if (data["visibility"] as? String ?? "public") != "public", (data["createdBy"] as? String) != uid {
-      throw ConnectionsRepoError.privateEncounter
+    guard Auth.auth().currentUser?.uid == uid else { throw ConnectionsRepoError.notSignedIn }
+    do {
+      _ = try await Functions.functions().httpsCallable("reserveEventSeat").call(["eventId": encounterID])
+    } catch let error as NSError where error.domain == FunctionsErrorDomain && error.code == FunctionsErrorCode.failedPrecondition.rawValue {
+      if error.localizedDescription.contains("Aforo completo") { throw ConnectionsRepoError.fullEncounter }
+      throw ConnectionsRepoError.endedEncounter
     }
-    let attendeeRef = eventRef.collection(FirestoreSubcollections.attendees).document(uid)
-    if try await attendeeRef.getDocument().exists { return }
-    try await attendeeRef.setData(["uid": uid, "joinedAt": FieldValue.serverTimestamp()])
   }
 
   func leaveEncounter(encounterID: String, uid: String) async throws {
