@@ -461,11 +461,12 @@ export async function getUserSettings(uid: string): Promise<UserSettingsReadMode
 
 export async function updateNotificationSettings(
   uid: string,
-  settings: NotificationSettingsInput,
+  settings: Partial<NotificationSettingsInput>,
 ): Promise<void> {
-  await updateDoc(doc(db, COLLECTIONS.users, uid), {
-    'settings.notifications': settings,
-  });
+  const fields = Object.fromEntries(
+    Object.entries(settings).map(([key, value]) => [`settings.notifications.${key}`, value]),
+  );
+  if (Object.keys(fields).length) await updateDoc(doc(db, COLLECTIONS.users, uid), fields);
 }
 
 export async function updatePrivacySettings(

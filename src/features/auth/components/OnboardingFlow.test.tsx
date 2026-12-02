@@ -102,6 +102,22 @@ describe('OnboardingFlow', () => {
     ]);
   });
 
+  it('names the group that could not be joined before entering the feed', async () => {
+    api.joinPublicGroup.mockRejectedValueOnce(new Error('group removed'));
+    const onComplete = vi.fn();
+    render(<OnboardingFlow onComplete={onComplete} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Continuar' }));
+    for (const category of [first, second])
+      fireEvent.click(screen.getByRole('button', { name: category.label }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Del interés/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unirme y empezar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Del interés');
+    expect(onComplete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar a Vinctus' }));
+    expect(onComplete).toHaveBeenCalledOnce();
+  });
+
   it('can start without groups, and a failed join does not block the welcome', async () => {
     api.joinPublicGroup.mockRejectedValue(new Error('offline'));
     const onComplete = vi.fn();

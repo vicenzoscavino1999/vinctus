@@ -95,6 +95,36 @@ test.describe('Account and security flows', () => {
     await expect(reloadedSwitch).toBeEnabled({ timeout: 10000 });
   });
 
+  test('a stale settings tab preserves the private account when changing online presence', async ({
+    page,
+    context,
+  }) => {
+    await loginWithSeedUser(page, 'alice');
+    await page.goto('/settings/privacy');
+    const privacy = page.getByRole('switch', { name: /Cuenta privada/ });
+    await expect(privacy).toBeEnabled();
+    if (await privacy.isChecked()) {
+      await privacy.click();
+      await expect(privacy).toBeEnabled();
+    }
+    const other = await context.newPage();
+    await other.goto('/settings/privacy');
+    await expect(other.getByRole('switch', { name: /Cuenta privada/ })).not.toBeChecked();
+    const presence = other.getByRole('switch', { name: /Mostrar en línea/ });
+    await expect(presence).toBeEnabled();
+    await privacy.click();
+    await expect(privacy).toBeEnabled();
+    await presence.click();
+    await expect(presence).toBeEnabled();
+    await page.reload();
+    await expect(privacy).toBeChecked();
+    await privacy.click();
+    await expect(privacy).toBeEnabled();
+    await presence.click();
+    await expect(presence).toBeEnabled();
+    await other.close();
+  });
+
   test('@smoke registers an ephemeral user and submits account deletion with ELIMINAR confirmation', async ({
     page,
   }) => {

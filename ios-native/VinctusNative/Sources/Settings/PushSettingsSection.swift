@@ -1,4 +1,3 @@
-import FirebaseFirestore
 import SwiftUI
 import UIKit
 
@@ -27,8 +26,7 @@ struct PushSettingsSection: View {
           mentionsError = nil
           Task {
             do {
-              try await Firestore.firestore().collection(FirestoreCollections.users).document(userID)
-                .updateData(["settings.notifications.mentionsOnly": value])
+              try await FirebaseNotificationsRepo().setMentionsOnly(value)
             } catch {
               if self.userID == userID {
                 mentionsOnly = previous
@@ -107,14 +105,12 @@ struct PushSettingsSection: View {
   private func loadMentions() async {
     mentionsOnly = nil
     mentionsError = nil
-    guard let userID else { return }
+    guard userID != nil else { return }
     if AppRepos.isDemo { mentionsOnly = false; return }
     do {
-      let data = try await Firestore.firestore().collection(FirestoreCollections.users).document(userID)
-        .getDocument().data()
+      let enabled = try await FirebaseNotificationsRepo().readMentionsOnly()
       guard !Task.isCancelled else { return }
-      let settings = data?["settings"] as? [String: Any]
-      mentionsOnly = (settings?["notifications"] as? [String: Any])?["mentionsOnly"] as? Bool ?? false
+      mentionsOnly = enabled
     } catch {
       if !Task.isCancelled { mentionsError = "No se pudo cargar la preferencia." }
     }

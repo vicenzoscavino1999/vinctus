@@ -6,6 +6,17 @@ import XCTest
 /// Notifications against the emulators and the real rules: the owner answers requests and the
 /// recipient reads, marks and deletes activity, with the same writes as the web.
 final class NotificationsIntegrationTests: EmulatorTestCase {
+  func testMentionsFilterCanBeEnabledAndDisabledOnThisPhone() async throws {
+    _ = try await makeUser("Filtro de actividad")
+    let repo = FirebaseNotificationsRepo()
+    try await repo.setMentionsOnly(true)
+    let enabled = try await repo.readMentionsOnly()
+    XCTAssertTrue(enabled)
+    try await repo.setMentionsOnly(false)
+    let disabled = try await repo.readMentionsOnly()
+    XCTAssertFalse(disabled)
+  }
+
   func testTheOwnerAcceptsAGroupRequestAndTheMemberGetsIn() async throws {
     let bruno = try await makeUser("Bruno")
     let groupID = try await makeGroup(name: "Club privado", visibility: .private)
@@ -85,16 +96,16 @@ final class NotificationsIntegrationTests: EmulatorTestCase {
     let batch = db.batch()
     for _ in 0..<27 {
       batch.setData([
-      "type": "post_like",
-      "toUid": ana.uid,
-      "fromUid": bruno.uid,
-      "fromUserName": "Bruno",
-      "fromUserPhoto": NSNull(),
-      "postId": postID,
-      "postSnippet": NSNull(),
-      "commentText": NSNull(),
-      "createdAt": FieldValue.serverTimestamp(),
-      "read": false,
+        "type": "post_like",
+        "toUid": ana.uid,
+        "fromUid": bruno.uid,
+        "fromUserName": "Bruno",
+        "fromUserPhoto": NSNull(),
+        "postId": postID,
+        "postSnippet": NSNull(),
+        "commentText": NSNull(),
+        "createdAt": FieldValue.serverTimestamp(),
+        "read": false,
       ], forDocument: db.collection("notifications").document())
     }
     try await batch.commit()

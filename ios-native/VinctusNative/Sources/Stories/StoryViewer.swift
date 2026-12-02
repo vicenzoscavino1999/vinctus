@@ -309,6 +309,10 @@ struct StoryViewer: View {
     }
   }
 
+  static func rewind(_ player: AVPlayer) async -> Bool {
+    await player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+  }
+
   private func previous() {
     isPaused = false
     if storyIndex > 0 {
@@ -317,9 +321,12 @@ struct StoryViewer: View {
       groupIndex -= 1
       storyIndex = max((groups[groupIndex].stories.count) - 1, 0)
     } else {
-      player?.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
-      player?.play()
       progress = 0
+      if let player {
+        Task {
+          if await Self.rewind(player), self.player === player, !isPaused { player.play() }
+        }
+      }
     }
   }
 }
