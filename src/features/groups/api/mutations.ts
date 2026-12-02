@@ -57,7 +57,12 @@ const normalizeNullableText = (value: string | null): string | null => {
 export const createGroup = async (ownerId: string, input: CreateGroupInput): Promise<string> => {
   const safeOwnerId = validate(uidSchema, ownerId, { field: 'ownerId' });
   const safeInput = validate(createGroupInputSchema, input, { field: 'input' });
-  return runWrite('groups.createGroup', () => createGroupRaw(safeOwnerId, safeInput));
+  // Firestore queues the original write when offline. Replaying it would allocate another ID.
+  try {
+    return await createGroupRaw(safeOwnerId, safeInput);
+  } catch (error) {
+    throw toAppError(error, { operation: 'groups.createGroup' });
+  }
 };
 
 export const updateGroup = async (groupId: string, input: CreateGroupInput): Promise<void> => {

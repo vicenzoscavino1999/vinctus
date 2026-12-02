@@ -37,6 +37,7 @@
     "moderationActions": "moderation_actions",
     "postReadCursors": "_post_read_cursors"
   },
+  "collectionGroups": ["attendees"],
   "subcollections": {
     "followers": { "name": "followers", "parents": ["users"] },
     "following": { "name": "following", "parents": ["users"] },

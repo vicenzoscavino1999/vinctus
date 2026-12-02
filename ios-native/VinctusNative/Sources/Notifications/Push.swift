@@ -112,7 +112,7 @@ protocol PushTokenRepo {
   /// Saves `push_tokens/{token}` for `uid` (whoever is signed in on this iPhone takes it).
   func save(token: String, uid: String) async throws
   /// Deletes this device's token document; nothing happens when it's gone or someone else's.
-  func delete(token: String) async
+  @discardableResult func delete(token: String) async -> Bool
   /// Turning alerts on here also turns them on for the account, as on the web: with
   /// `settings.notifications.pushEnabled` off the server sends nothing.
   func turnOnAccountAlerts(uid: String) async
@@ -131,9 +131,12 @@ final class FirebasePushTokenRepo: PushTokenRepo {
     ])
   }
 
-  func delete(token: String) async {
-    guard let db, PushDeviceRecord.isUsable(token) else { return }
-    try? await db.collection(FirestoreCollections.pushTokens).document(token).delete()
+  @discardableResult func delete(token: String) async -> Bool {
+    guard let db, PushDeviceRecord.isUsable(token) else { return false }
+    do {
+      try await db.collection(FirestoreCollections.pushTokens).document(token).delete()
+      return true
+    } catch { return false }
   }
 
   func turnOnAccountAlerts(uid: String) async {

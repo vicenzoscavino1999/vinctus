@@ -70,6 +70,9 @@ export const getBlockedUsers = async (uid: string): Promise<string[]> => {
 export const getGroups = async (name?: string): Promise<FirestoreGroup[]> =>
   runRead('groups.getGroups', () => (name ? getGroupsRaw(name.trim()) : getGroupsRaw()));
 
+export const getSearchableGroups = (): Promise<FirestoreGroup[]> =>
+  runRead('groups.searchCatalog', () => getGroupsRaw(undefined, true));
+
 export const getGroupsByCategory = async (categoryId: string): Promise<FirestoreGroup[]> => {
   const safeCategoryId = validate(categoryIdSchema, categoryId, { field: 'categoryId' });
   return runRead('groups.getGroupsByCategory', () => getGroupsByCategoryRaw(safeCategoryId));

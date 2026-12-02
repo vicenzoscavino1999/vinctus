@@ -18,7 +18,6 @@ import { trackFirestoreRead, trackFirestoreWrite } from '@/shared/lib/devMetrics
 import { db } from '@/shared/lib/firebase';
 import { COLLECTIONS, LIMITS, SUBCOLLECTIONS } from '@/shared/lib/firestore/firestoreContract';
 
-const DEFAULT_LIMIT = 30;
 const SMALL_LIST_LIMIT = 50;
 const LARGE_LIST_LIMIT = 200;
 const DELETE_BATCH_SIZE = 400;
@@ -202,7 +201,7 @@ export async function deleteCollection(uid: string, collectionId: string): Promi
 export async function getCollectionItems(
   uid: string,
   collectionId: string,
-  limitCount: number = DEFAULT_LIMIT,
+  limitCount?: number,
 ): Promise<CollectionItemRead[]> {
   const q = query(
     collection(
@@ -214,7 +213,7 @@ export async function getCollectionItems(
       SUBCOLLECTIONS.items,
     ),
     orderBy('createdAt', 'desc'),
-    limit(limitCount),
+    ...(limitCount === undefined ? [] : [limit(limitCount)]),
   );
   const snapshot = await getDocs(q);
   trackFirestoreRead('firestore.getDocs', snapshot.size);

@@ -80,20 +80,21 @@ struct ConversationView: View {
                 if vm.isLoading {
                   ProgressView()
                     .padding(.top, 40)
-                } else if visibleMessages.isEmpty, clearedAt != nil {
+                }
+                if clearedAt != nil {
                   VStack(spacing: 10) {
                     Text("Chat limpiado localmente.")
                       .font(.subheadline)
                       .foregroundStyle(VinctusTokens.Color.textMuted)
                     Button("Mostrar mensajes") {
-                      ChatClearedStore.restore(vm.conversationID)
+                      ChatClearedStore.restore(vm.conversationID, uid: authVM.currentUserID)
                       clearedAt = nil
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(VinctusTokens.Color.accent)
                   }
                   .padding(.top, 60)
-                } else if visibleMessages.isEmpty {
+                } else if visibleMessages.isEmpty, !vm.isLoading {
                   VStack(spacing: 6) {
                     Text("Empieza la conversación")
                       .font(VinctusTokens.Typography.serif(22))
@@ -319,7 +320,7 @@ struct ConversationView: View {
             showsDetails = false
           },
           onCleared: {
-            clearedAt = ChatClearedStore.clearedAt(vm.conversationID)
+            clearedAt = ChatClearedStore.clearedAt(vm.conversationID, uid: authVM.currentUserID)
           },
           onLeftConversation: {
             showsDetails = false
@@ -349,7 +350,7 @@ struct ConversationView: View {
     }
     .onAppear {
       setBottomNavigationHidden(true)
-      clearedAt = ChatClearedStore.clearedAt(vm.conversationID)
+      clearedAt = ChatClearedStore.clearedAt(vm.conversationID, uid: authVM.currentUserID)
       vm.start()
       updateReadingContext()
       markReading(true)

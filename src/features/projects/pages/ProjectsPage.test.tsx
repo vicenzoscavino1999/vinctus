@@ -124,7 +124,7 @@ describe('ProjectsPage', () => {
     expect(eventsApiMock.getEventAttendeeCount).not.toHaveBeenCalled();
   });
 
-  it('disables joining when event capacity is full and uses inline delete confirmation for owner', async () => {
+  it('checks a previously full event for a released seat and uses inline delete confirmation for owner', async () => {
     const confirmMock = vi.fn();
     vi.stubGlobal('confirm', confirmMock);
     eventsApiMock.getUpcomingEvents.mockResolvedValueOnce([
@@ -141,8 +141,10 @@ describe('ProjectsPage', () => {
 
     fireEvent.click(await screen.findByText('Encuentro lleno'));
 
-    const fullButton = await screen.findByRole('button', { name: 'Aforo completo' });
-    expect(fullButton).toBeDisabled();
+    const fullButton = await screen.findByRole('button', { name: 'Comprobar plaza y reservar' });
+    expect(fullButton).toBeEnabled();
+    fireEvent.click(fullButton);
+    await waitFor(() => expect(eventsApiMock.joinEvent).toHaveBeenCalledWith('e-full', 'viewer-1'));
 
     // Owner deletes using inline confirmation, never window.confirm
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));

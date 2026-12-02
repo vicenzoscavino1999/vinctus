@@ -112,7 +112,7 @@ const CollectionDetailDialog = ({
       try {
         setLoadError(null);
         setIsLoading(true);
-        const data = await getCollectionItems(user.uid, collection.id, 50);
+        const data = await getCollectionItems(user.uid, collection.id);
         if (isActive) {
           setItems(data);
         }
@@ -268,10 +268,7 @@ const CollectionDetailDialog = ({
       setUploadProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       onItemCreated?.();
-      const data = await getCollectionItems(user.uid, collection.id, 50);
-      if (isMountedRef.current) {
-        setItems(data);
-      }
+      setReloadToken((previous) => previous + 1);
       showToast('Elemento agregado', 'success');
     } catch (submitError) {
       console.error('Error creating collection item:', submitError);

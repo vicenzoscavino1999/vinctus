@@ -54,6 +54,7 @@ vi.mock('@/features/discover/components/DiscoverPostActions', () => ({
 }));
 
 vi.mock('@/features/groups/api', () => ({
+  getSearchableGroups: (...args: unknown[]) => mockGetGroups(...args),
   getGroups: (...args: unknown[]) => mockGetGroups(...args),
   getGroupsByCategory: (...args: unknown[]) => mockGetGroupsByCategory(...args),
   getGroupJoinStatus: (...args: unknown[]) => mockGetGroupJoinStatus(...args),

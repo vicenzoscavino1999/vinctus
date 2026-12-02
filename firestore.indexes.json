@@ -347,6 +347,15 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "attendees",
+      "fieldPath": "uid",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" }
+      ]
+    },
+    {
       "collectionGroup": "_dedup_events",
       "fieldPath": "processedAt",
       "ttl": true,

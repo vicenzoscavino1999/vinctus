@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AppError } from '@/shared/lib/errors';
 import { CATEGORIES } from '@/shared/constants';
 import { useToast } from '@/shared/ui/Toast';
-import { getGroups, type FirestoreGroup } from '@/features/groups/api';
+import { getSearchableGroups, type FirestoreGroup } from '@/features/groups/api';
 import {
   acceptFollowRequest,
   cancelFollowRequest,
@@ -55,7 +55,6 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<PersonResult[]>([]);
   const [suggested, setSuggested] = useState<PersonResult[]>([]);
-  const [exactGroups, setExactGroups] = useState<FirestoreGroup[]>([]);
   const [groups, setGroups] = useState<FirestoreGroup[]>([]);
   const [searching, setSearching] = useState(false);
   const [loadingSuggested, setLoadingSuggested] = useState(true);
@@ -107,7 +106,7 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
 
   useEffect(() => {
     let active = true;
-    getGroups()
+    getSearchableGroups()
       .then((items) => {
         if (active) setGroups(items);
       })
@@ -115,7 +114,7 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
     return () => {
       active = false;
     };
-  }, []);
+  }, [searchReload]);
 
   useEffect(() => {
     let active = true;
@@ -144,7 +143,6 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
   const isSearching = trimmed.length >= MIN_QUERY_LENGTH;
 
   useEffect(() => {
-    setExactGroups([]);
     if (!isSearching) {
       setResults([]);
       setSearching(false);
@@ -156,11 +154,7 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
       setSearching(true);
       setSearchError(null);
       try {
-        const [people, exact] = await Promise.all([
-          searchUsersByDisplayName(trimmed, 20).then(withStatus),
-          getGroups(trimmed).catch(() => [] as FirestoreGroup[]),
-        ]);
-        if (active) setExactGroups(exact);
+        const people = await searchUsersByDisplayName(trimmed, 20).then(withStatus);
         if (active) setResults(people);
       } catch (error) {
         console.error('Error searching users:', error);
@@ -180,8 +174,7 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
   const matchingGroups = useMemo(() => {
     if (!isSearching) return [];
     const needle = normalize(trimmed);
-    const exactIds = new Set(exactGroups.map((group) => group.id));
-    return [...exactGroups, ...groups.filter((group) => !exactIds.has(group.id))]
+    return groups
       .filter((group) => {
         const categoryLabel = group.categoryId
           ? (CATEGORIES.find((category) => category.id === group.categoryId)?.label ?? '')
@@ -190,8 +183,9 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
           normalize(value || '').includes(needle),
         );
       })
+      .sort((a, b) => Number(normalize(b.name) === needle) - Number(normalize(a.name) === needle))
       .slice(0, 6);
-  }, [groups, exactGroups, isSearching, trimmed]);
+  }, [groups, isSearching, trimmed]);
 
   const update = (uid: string, change: (person: PersonResult) => PersonResult) => {
     setResults((previous) => previous.map((item) => (item.uid === uid ? change(item) : item)));

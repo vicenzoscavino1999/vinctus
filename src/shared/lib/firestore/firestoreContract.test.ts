@@ -20,6 +20,7 @@ type StoragePath = { path: string; accepts: { contentTypes: string; maxBytes: st
 type Contract = {
   collections: Record<string, string>;
   serverCollections: Record<string, string>;
+  collectionGroups: string[];
   subcollections: Record<string, { name: string; parents: string[] }>;
   limits: Record<string, Record<string, Limit>>;
   storage: {
@@ -95,6 +96,7 @@ describe('Firestore contract', () => {
   const rulesPaths = rulesCollectionPaths(rulesWithoutComments);
   const contractPaths = new Set([
     ...Object.values(contract.collections),
+    ...contract.collectionGroups,
     ...Object.values(contract.subcollections).flatMap(({ name, parents }) =>
       parents.map((parent) => `${parent}/${name}`),
     ),

@@ -125,10 +125,11 @@ export function useIncomingRequests(uid: string, blocked: BlockedUsers) {
         });
         return next;
       });
-      const blockedSet = await (refreshBlocked ? blocked.refresh() : blocked.get());
+      const blockedResult = refreshBlocked ? blocked.refresh() : blocked.get();
       await Promise.all(
         kinds.map(async (kind) => {
           try {
+            const blockedSet = await blockedResult;
             const items = (await fetchKind(kind, uid)).filter(
               (request) => !blockedSet.has(request.fromUid),
             );

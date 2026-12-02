@@ -140,104 +140,101 @@ export default function MessageThread(props: Props) {
               {props.loadingOlder ? 'Cargando historial…' : 'Cargar mensajes anteriores'}
             </button>
           )}
-          {props.messages.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-16 text-center text-neutral-500">
-              {props.clearedAt ? (
-                <>
-                  <p>Chat limpiado localmente.</p>
-                  <button
-                    type="button"
-                    onClick={props.onRestoreChatLocal}
-                    className="text-sm font-medium text-brand-gold"
-                  >
-                    Mostrar mensajes
-                  </button>
-                </>
-              ) : (
-                <>
+          {props.clearedAt && (
+            <div className="flex flex-col items-center gap-2 py-4 text-sm text-neutral-500">
+              <p>Chat limpiado localmente.</p>
+              <button
+                type="button"
+                onClick={props.onRestoreChatLocal}
+                className="font-medium text-brand-gold"
+              >
+                Mostrar mensajes
+              </button>
+            </div>
+          )}
+          {props.messages.length === 0
+            ? !props.clearedAt && (
+                <div className="py-16 text-center text-neutral-500">
                   <p className="font-serif text-xl text-neutral-300">Empieza la conversación</p>
                   <p className="text-sm">No hay mensajes aún. ¡Envía el primero!</p>
-                </>
-              )}
-            </div>
-          ) : (
-            describeRuns(props.messages).map(
-              ({ message, showDay, joinsPrevious, joinsNext }, index) => {
-                const mine = message.senderId === props.currentUserId;
-                const showSender = !!props.isGroup && !mine && !joinsPrevious;
-                const showAvatar = !!props.isGroup && !mine && !joinsNext;
-                const senderName = message.senderName?.trim() || 'Miembro';
-                const hasText = !!message.text;
-                const isNew = !openingIds.has(message.id) && props.messages.length - index <= 3;
-                // Instagram-style runs: the corners on the sender's side tighten between bubbles.
-                const corners = mine
-                  ? `rounded-[20px] ${joinsPrevious ? 'rounded-tr-[6px]' : ''} ${joinsNext ? 'rounded-br-[6px]' : ''}`
-                  : `rounded-[20px] ${joinsPrevious ? 'rounded-tl-[6px]' : ''} ${joinsNext ? 'rounded-bl-[6px]' : ''}`;
-                return (
-                  <div key={message.id}>
-                    {showDay && (
-                      <div className="my-5 flex justify-center" role="separator">
-                        <span className="rounded-full bg-neutral-900/80 px-3 py-1 text-[11px] font-medium text-neutral-400">
-                          {formatDayLabel(message.createdAt)}
-                        </span>
-                      </div>
-                    )}
-                    <div
-                      id={`msg-${message.id}`}
-                      data-message-id={message.id}
-                      className={`flex items-end gap-2 ${mine ? 'justify-end' : 'justify-start'} ${
-                        joinsPrevious ? 'mt-0.5' : 'mt-3'
-                      } ${isNew ? 'animate-message-in' : ''}`}
-                    >
-                      {props.isGroup && !mine && (
-                        <div className="w-7 shrink-0">
-                          {showAvatar && (
-                            <SenderAvatar name={senderName} photo={message.senderPhotoURL} />
-                          )}
+                </div>
+              )
+            : describeRuns(props.messages).map(
+                ({ message, showDay, joinsPrevious, joinsNext }, index) => {
+                  const mine = message.senderId === props.currentUserId;
+                  const showSender = !!props.isGroup && !mine && !joinsPrevious;
+                  const showAvatar = !!props.isGroup && !mine && !joinsNext;
+                  const senderName = message.senderName?.trim() || 'Miembro';
+                  const hasText = !!message.text;
+                  const isNew = !openingIds.has(message.id) && props.messages.length - index <= 3;
+                  // Instagram-style runs: the corners on the sender's side tighten between bubbles.
+                  const corners = mine
+                    ? `rounded-[20px] ${joinsPrevious ? 'rounded-tr-[6px]' : ''} ${joinsNext ? 'rounded-br-[6px]' : ''}`
+                    : `rounded-[20px] ${joinsPrevious ? 'rounded-tl-[6px]' : ''} ${joinsNext ? 'rounded-bl-[6px]' : ''}`;
+                  return (
+                    <div key={message.id}>
+                      {showDay && (
+                        <div className="my-5 flex justify-center" role="separator">
+                          <span className="rounded-full bg-neutral-900/80 px-3 py-1 text-[11px] font-medium text-neutral-400">
+                            {formatDayLabel(message.createdAt)}
+                          </span>
                         </div>
                       )}
                       <div
-                        className={`flex min-w-0 max-w-[78%] flex-col ${mine ? 'items-end' : 'items-start'}`}
+                        id={`msg-${message.id}`}
+                        data-message-id={message.id}
+                        className={`flex items-end gap-2 ${mine ? 'justify-end' : 'justify-start'} ${
+                          joinsPrevious ? 'mt-0.5' : 'mt-3'
+                        } ${isNew ? 'animate-message-in' : ''}`}
                       >
-                        {showSender && (
-                          <span className="mb-1 ml-3 text-xs font-medium text-neutral-400">
-                            {senderName}
-                          </span>
+                        {props.isGroup && !mine && (
+                          <div className="w-7 shrink-0">
+                            {showAvatar && (
+                              <SenderAvatar name={senderName} photo={message.senderPhotoURL} />
+                            )}
+                          </div>
                         )}
                         <div
-                          title={formatTime(message.createdAt)}
-                          className={`min-w-0 space-y-2 ${corners} ${
-                            hasText ? 'px-4 py-2.5' : 'p-1.5'
-                          } ${
-                            mine ? 'bg-brand-gold text-black' : 'bg-neutral-800 text-neutral-100'
-                          } ${props.highlightMessageId === message.id ? 'ring-2 ring-amber-300' : ''}`}
+                          className={`flex min-w-0 max-w-[78%] flex-col ${mine ? 'items-end' : 'items-start'}`}
                         >
-                          {(message.attachments ?? []).map((attachment, index) => (
-                            <ChatAttachment
-                              key={`${attachment.path}_${index}`}
-                              attachment={attachment}
-                            />
-                          ))}
-                          {hasText && (
-                            <div className="whitespace-pre-wrap break-words text-[15px] leading-snug">
-                              {message.text}
-                            </div>
+                          {showSender && (
+                            <span className="mb-1 ml-3 text-xs font-medium text-neutral-400">
+                              {senderName}
+                            </span>
+                          )}
+                          <div
+                            title={formatTime(message.createdAt)}
+                            className={`min-w-0 space-y-2 ${corners} ${
+                              hasText ? 'px-4 py-2.5' : 'p-1.5'
+                            } ${
+                              mine ? 'bg-brand-gold text-black' : 'bg-neutral-800 text-neutral-100'
+                            } ${props.highlightMessageId === message.id ? 'ring-2 ring-amber-300' : ''}`}
+                          >
+                            {(message.attachments ?? []).map((attachment, index) => (
+                              <ChatAttachment
+                                key={`${attachment.path}_${index}`}
+                                attachment={attachment}
+                              />
+                            ))}
+                            {hasText && (
+                              <div className="whitespace-pre-wrap break-words text-[15px] leading-snug">
+                                {message.text}
+                              </div>
+                            )}
+                          </div>
+                          {!joinsNext && (
+                            <span
+                              className={`mt-1 text-[11px] text-neutral-500 ${mine ? 'mr-2' : 'ml-3'}`}
+                            >
+                              {formatTime(message.createdAt)}
+                            </span>
                           )}
                         </div>
-                        {!joinsNext && (
-                          <span
-                            className={`mt-1 text-[11px] text-neutral-500 ${mine ? 'mr-2' : 'ml-3'}`}
-                          >
-                            {formatTime(message.createdAt)}
-                          </span>
-                        )}
                       </div>
                     </div>
-                  </div>
-                );
-              },
-            )
-          )}
+                  );
+                },
+              )}
         </div>
       </div>
       {!readPosition.following && latest?.id !== readPosition.seen && (

@@ -59,8 +59,7 @@ final class PushRegistrar: ObservableObject {
     defer { isBusy = false }
 
     guard on else {
-      await release()
-      return .off
+      return await release() ? .off : .failed
     }
     let center = UNUserNotificationCenter.current()
     let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
@@ -130,8 +129,7 @@ final class PushRegistrar: ObservableObject {
   /// token, so the server drops it even when its document can no longer be deleted.
   func releaseForSignOut() {
     guard isAvailable, let record = PushDeviceRecord.load(from: defaults) else { return }
-    forget()
-    Task { await self.invalidate(record.token) }
+    Task { _ = await self.release(record) }
   }
 
   // MARK: Apple's push address (APNs), from the app delegate
@@ -150,16 +148,19 @@ final class PushRegistrar: ObservableObject {
 
   // MARK: Private
 
-  private func release() async {
-    guard let record = PushDeviceRecord.load(from: defaults) else { return }
-    forget()
-    await invalidate(record.token)
-  }
-
-  private func invalidate(_ token: String) async {
+  @discardableResult private func release(_ previous: PushDeviceRecord? = nil) async -> Bool {
+    guard let record = previous ?? PushDeviceRecord.load(from: defaults) else { return true }
+    guard PushDeviceRecord.load(from: defaults) == record else { return true }
     Messaging.messaging().isAutoInitEnabled = false
-    try? await Messaging.messaging().deleteToken()
-    await repo.delete(token: token)
+    let invalidated: Bool
+    do {
+      try await Messaging.messaging().deleteToken()
+      invalidated = true
+    } catch { invalidated = false }
+    let deleted = await repo.delete(token: record.token)
+    guard invalidated || deleted else { return false }
+    if PushDeviceRecord.load(from: defaults) == record { forget() }
+    return true
   }
 
   private func remember(_ record: PushDeviceRecord) {

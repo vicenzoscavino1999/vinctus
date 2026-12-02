@@ -1266,6 +1266,9 @@ service cloud.firestore {
           'title', 'description', 'startAt', 'endAt', 'city', 'venue',
           'capacity', 'visibility', 'coverUrl', 'updatedAt'
         ])
+        // Reductions require an atomic count of confirmed reservations in editEncounter.
+        && (!changed.hasAny(['capacity']) || data.capacity == null || data.capacity == 0
+          || (resource.data.capacity is int && resource.data.capacity > 0 && data.capacity >= resource.data.capacity))
         && data.title is string
         && data.title.size() > 0
         && data.title.size() <= 120
@@ -1278,6 +1281,11 @@ service cloud.firestore {
         && data.visibility in ['public', 'private']
         && (data.coverUrl == null || (data.coverUrl is string && data.coverUrl.size() <= 600))
         && data.updatedAt == request.time;
+    }
+
+    // Lets participants list their own reservations, including those made before an event became private.
+    match /{path=**}/attendees/{bookingId} {
+      allow list: if isAuthenticated() && resource.data.uid == request.auth.uid;
     }
 
     // events/{eventId}

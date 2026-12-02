@@ -186,7 +186,6 @@ export async function sendCollaborationRequest(input: {
     collection(db, COLLECTIONS.collaborationRequests),
     where('fromUid', '==', input.fromUid),
     where('collaborationId', '==', input.collaborationId),
-    limit(20),
   );
   const existing = await getDocs(existingQuery);
   trackFirestoreRead('firestore.getDocs', existing.size);
@@ -201,7 +200,13 @@ export async function sendCollaborationRequest(input: {
     }
   }
 
-  const requestRef = doc(collection(db, COLLECTIONS.collaborationRequests));
+  // A new attempt after rejection gets a new slot. Concurrent sends share the same slot.
+  const slot = [input.collaborationId, input.fromUid, String(existing.size)].join('\n');
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(slot));
+  const id = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join(
+    '',
+  );
+  const requestRef = doc(db, COLLECTIONS.collaborationRequests, id);
   trackFirestoreWrite('firestore.setDoc');
   await setDoc(requestRef, {
     collaborationId: input.collaborationId,

@@ -30,25 +30,27 @@ enum ChatMuteFormat {
 /// "Limpiar chat local": hides a conversation's messages up to a moment on this device only, like
 /// the web's `vinctus:clearedConversations`. Nothing is deleted from the server.
 enum ChatClearedStore {
-  static let defaultsKey = "vinctus.clearedConversations"
 
-  static func clearedAt(_ conversationID: String, defaults: UserDefaults = .standard) -> Date? {
-    guard let seconds = (defaults.dictionary(forKey: defaultsKey) as? [String: Double])?[conversationID] else {
+  static func clearedAt(_ conversationID: String, uid: String?, defaults: UserDefaults = .standard) -> Date? {
+    guard let uid else { return nil }
+    guard let seconds = (defaults.dictionary(forKey: "vinctus.clearedConversations:\(uid)") as? [String: Double])?[conversationID] else {
       return nil
     }
     return Date(timeIntervalSince1970: seconds)
   }
 
-  static func clear(_ conversationID: String, at date: Date = Date(), defaults: UserDefaults = .standard) {
-    var all = defaults.dictionary(forKey: defaultsKey) as? [String: Double] ?? [:]
+  static func clear(_ conversationID: String, uid: String?, at date: Date = Date(), defaults: UserDefaults = .standard) {
+    guard let uid else { return }
+    var all = defaults.dictionary(forKey: "vinctus.clearedConversations:\(uid)") as? [String: Double] ?? [:]
     all[conversationID] = date.timeIntervalSince1970
-    defaults.set(all, forKey: defaultsKey)
+    defaults.set(all, forKey: "vinctus.clearedConversations:\(uid)")
   }
 
-  static func restore(_ conversationID: String, defaults: UserDefaults = .standard) {
-    var all = defaults.dictionary(forKey: defaultsKey) as? [String: Double] ?? [:]
+  static func restore(_ conversationID: String, uid: String?, defaults: UserDefaults = .standard) {
+    guard let uid else { return }
+    var all = defaults.dictionary(forKey: "vinctus.clearedConversations:\(uid)") as? [String: Double] ?? [:]
     all[conversationID] = nil
-    defaults.set(all, forKey: defaultsKey)
+    defaults.set(all, forKey: "vinctus.clearedConversations:\(uid)")
   }
 }
 

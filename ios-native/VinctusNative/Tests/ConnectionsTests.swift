@@ -268,16 +268,16 @@ final class EncounterDetailViewModelTests: XCTestCase {
     XCTAssertEqual(repo.leaveCalls, 1)
   }
 
-  func testAFullEncounterCannotBeJoined() async {
+  func testDisplayedFullEncounterCanReserveAReleasedSeat() async {
     let repo = FakeConnectionsRepo()
     let vm = EncounterDetailViewModel(encounter: FakeConnectionsRepo.encounter(id: "e1", capacity: 2, attendees: 2), repo: repo)
 
     await vm.toggleAttendance(uid: "me")
 
-    XCTAssertTrue(vm.isFull)
-    XCTAssertFalse(vm.isAttending)
-    XCTAssertEqual(repo.joinCalls, 0)
-    XCTAssertEqual(vm.errorMessage, "Aforo completo.")
+    XCTAssertTrue(vm.isAttending)
+    XCTAssertEqual(vm.attendeesCount, 2)
+    XCTAssertEqual(repo.joinCalls, 1)
+    XCTAssertNil(vm.errorMessage)
   }
 
   func testOnlyTheCreatorOwnsTheEncounter() {

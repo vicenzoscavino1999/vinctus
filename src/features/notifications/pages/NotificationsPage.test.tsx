@@ -165,6 +165,16 @@ describe('NotificationsPage', () => {
   const openRequests = () => fireEvent.click(screen.getByRole('tab', { name: /Solicitudes/ }));
   const LIKE_CLARA = 'Clara le dio “Me gusta” a tu publicación';
 
+  it('waits for the block list before showing activity and can recover on retry', async () => {
+    groupsApiMock.getBlockedUsers.mockRejectedValueOnce(new Error('offline'));
+    renderPage();
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    fireEvent.click(retry);
+    expect(await row(LIKE_CLARA)).toBeInTheDocument();
+    expect(screen.queryByText(/Bloqueado/)).not.toBeInTheDocument();
+  });
+
   it('opens on activity, summarizes pending requests and hides blocked senders everywhere', async () => {
     renderPage();
 

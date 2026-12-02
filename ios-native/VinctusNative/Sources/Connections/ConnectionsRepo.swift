@@ -2,6 +2,7 @@ import FirebaseAuth
 import FirebaseCore
 import FirebaseFunctions
 import FirebaseFirestore
+import CryptoKit
 import Foundation
 
 // The web's Conexiones tab (`src/features/projects/pages/ProjectsPage.tsx`): collaborations people
@@ -395,13 +396,14 @@ final class FirebaseConnectionsRepo: ConnectionsRepo {
     let existing = try await db.collection(FirestoreCollections.collaborationRequests)
       .whereField("fromUid", isEqualTo: author.uid)
       .whereField("collaborationId", isEqualTo: collaboration.id)
-      .limit(to: 20)
       .getDocuments()
     let statuses = existing.documents.compactMap { $0.data()["status"] as? String }
     if statuses.contains("pending") { throw ConnectionsRepoError.requestAlreadySent }
     if statuses.contains("accepted") { throw ConnectionsRepoError.requestAlreadyAccepted }
 
-    try await db.collection(FirestoreCollections.collaborationRequests).document()
+    let slot = [collaboration.id, author.uid, String(existing.documents.count)].joined(separator: "\n")
+    let id = SHA256.hash(data: Data(slot.utf8)).map { String(format: "%02x", $0) }.joined()
+    try await db.collection(FirestoreCollections.collaborationRequests).document(id)
       .setData(Self.requestPayload(to: collaboration, from: author, message: message))
   }
 
@@ -420,8 +422,23 @@ final class FirebaseConnectionsRepo: ConnectionsRepo {
     if let uid = Auth.auth().currentUser?.uid {
       let own = try await db.collection(FirestoreCollections.events)
         .whereField("createdBy", isEqualTo: uid).getDocuments()
-      result += own.documents.map { Self.encounter(id: $0.documentID, data: $0.data()) }
-        .filter { !$0.isPublic && ($0.startAt ?? .distantPast) >= Date() }
+      var known = Set(result.map(\.id))
+      for document in own.documents {
+        let item = Self.encounter(id: document.documentID, data: document.data())
+        if (item.startAt ?? .distantPast) >= Date(), known.insert(item.id).inserted { result.append(item) }
+      }
+      let bookings = try await db.collectionGroup(FirestoreSubcollections.attendees)
+        .whereField("uid", isEqualTo: uid).getDocuments()
+      for booking in bookings.documents {
+        guard let event = booking.reference.parent.parent,
+              event.parent.path == FirestoreCollections.events, known.insert(event.documentID).inserted else { continue }
+        let snapshot: DocumentSnapshot
+        do { snapshot = try await event.getDocument() }
+        catch where FirestoreValue.isPermissionDenied(error) { continue }
+        guard let data = snapshot.data() else { continue }
+        let item = Self.encounter(id: event.documentID, data: data)
+        if (item.startAt ?? .distantPast) >= Date() { result.append(item) }
+      }
     }
     return result.sorted { ($0.startAt ?? .distantPast) < ($1.startAt ?? .distantPast) }
   }

@@ -6,10 +6,10 @@ const STORAGE_KEY = 'vinctus:clearedConversations';
 
 export type ClearedConversations = Record<string, number>;
 
-export const loadClearedConversations = (): ClearedConversations => {
+export const loadClearedConversations = (uid: string): ClearedConversations => {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(`${STORAGE_KEY}:${uid}`);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as ClearedConversations;
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -19,9 +19,9 @@ export const loadClearedConversations = (): ClearedConversations => {
   }
 };
 
-const save = (next: ClearedConversations) => {
+const save = (uid: string, next: ClearedConversations) => {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(`${STORAGE_KEY}:${uid}`, JSON.stringify(next));
   } catch (error) {
     console.error('Error saving cleared conversations:', error);
   }
@@ -29,12 +29,15 @@ const save = (next: ClearedConversations) => {
 };
 
 /** Hides the conversation's messages up to `at` on this device. */
-export const clearConversationLocally = (conversationId: string, at: number = Date.now()) =>
-  save({ ...loadClearedConversations(), [conversationId]: at });
+export const clearConversationLocally = (
+  uid: string,
+  conversationId: string,
+  at: number = Date.now(),
+) => save(uid, { ...loadClearedConversations(uid), [conversationId]: at });
 
 /** Shows the conversation's messages again. */
-export const restoreConversationLocally = (conversationId: string) => {
-  const next = { ...loadClearedConversations() };
+export const restoreConversationLocally = (uid: string, conversationId: string) => {
+  const next = { ...loadClearedConversations(uid) };
   delete next[conversationId];
-  return save(next);
+  return save(uid, next);
 };

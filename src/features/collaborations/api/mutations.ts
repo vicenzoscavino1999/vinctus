@@ -78,9 +78,12 @@ export const createCollaboration = async (
   const safeInput = validate(createCollaborationInputSchema, normalizeCreateInput(input), {
     field: 'input',
   });
-  return runWrite('collaborations.createCollaboration', () =>
-    createCollaborationRaw(safeAuthorId, safeAuthorSnapshot, safeInput),
-  );
+  // Firestore queues the original write when offline. Replaying it would allocate another ID.
+  try {
+    return await createCollaborationRaw(safeAuthorId, safeAuthorSnapshot, safeInput);
+  } catch (error) {
+    throw toAppError(error, { operation: 'collaborations.createCollaboration' });
+  }
 };
 
 export const updateCollaboration = async (

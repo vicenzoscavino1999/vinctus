@@ -70,7 +70,7 @@ export default function ConversationScreen({
 
   const [highlightMessageId, setHighlightMessageId] = useState<string | null>(null);
   // "Limpiar chat local" (in the details) hides the messages up to a moment on this device.
-  const [clearedConversations, setClearedConversations] = useState(loadClearedConversations);
+  const [, refreshCleared] = useState(0);
 
   // A search result in the details asks to jump to a message once it is loaded.
   useEffect(() => {
@@ -100,7 +100,7 @@ export default function ConversationScreen({
     void outbox.send(user.uid, conversationId, undefined, user.displayName, user.photoURL);
   };
 
-  const clearedAt = clearedConversations[conversationId];
+  const clearedAt = uid ? loadClearedConversations(uid)[conversationId] : undefined;
   const visibleMessages = messages.filter(
     (message) =>
       !blockedUsers.has(message.senderId) &&
@@ -153,9 +153,11 @@ export default function ConversationScreen({
         currentUserId={uid}
         highlightMessageId={highlightMessageId}
         clearedAt={clearedAt}
-        onRestoreChatLocal={() =>
-          setClearedConversations(restoreConversationLocally(conversationId))
-        }
+        onRestoreChatLocal={() => {
+          if (!uid) return;
+          restoreConversationLocally(uid, conversationId);
+          refreshCleared((value) => value + 1);
+        }}
         isGroup={conversation.type === 'group'}
       />
 

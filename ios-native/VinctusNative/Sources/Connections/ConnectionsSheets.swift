@@ -594,11 +594,8 @@ struct EncounterDetailSheet: View {
         Task { await vm.toggleAttendance(uid: uid) }
       }
       .disabled(vm.isBusy)
-    } else if vm.isFull {
-      VButton("Aforo completo", variant: .secondary) {}
-        .disabled(true)
     } else {
-      VButton(vm.isBusy ? "Actualizando…" : "Asistiré") {
+      VButton(vm.isBusy ? "Actualizando…" : (vm.isFull ? "Comprobar plaza y reservar" : "Asistiré")) {
         Task { await vm.toggleAttendance(uid: uid) }
       }
       .disabled(vm.isBusy)

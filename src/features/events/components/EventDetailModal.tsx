@@ -155,10 +155,6 @@ const EventDetailModal = ({
       showToast('Inicia sesión para unirte', 'info');
       return;
     }
-    if (isFull) {
-      showToast('Este encuentro alcanzó su capacidad máxima.', 'info');
-      return;
-    }
 
     setIsLoading(true);
     try {
@@ -171,7 +167,9 @@ const EventDetailModal = ({
         showToast('Saliste del encuentro', 'info');
       } else {
         await joinEvent(event.id, user.uid);
-        const nextCount = localCount + 1;
+        const nextCount = event.capacity
+          ? Math.min(event.capacity, localCount + 1)
+          : localCount + 1;
         setLocalCount(nextCount);
         setIsAttending(true);
         onAttendanceChange?.(event.id, nextCount);
@@ -346,14 +344,14 @@ const EventDetailModal = ({
           <button
             type="button"
             onClick={() => void handleToggleAttendance()}
-            disabled={isLoading || isFull}
+            disabled={isLoading}
             className={`px-6 py-2.5 rounded-full text-xs uppercase tracking-widest transition-all border ${
               isAttending
                 ? 'border-emerald-500/60 text-emerald-300 hover:text-white hover:border-emerald-300'
                 : 'border-amber-500/60 text-amber-200 hover:text-white hover:border-amber-400'
-            } ${isLoading || isFull ? 'opacity-60 cursor-not-allowed' : ''}`}
+            } ${isLoading ? 'opacity-60 cursor-not-allowed' : ''}`}
           >
-            {isAttending ? 'Cancelar asistencia' : isFull ? 'Aforo completo' : 'Unirme'}
+            {isAttending ? 'Cancelar asistencia' : isFull ? 'Comprobar plaza y reservar' : 'Unirme'}
           </button>
         </div>
       </div>

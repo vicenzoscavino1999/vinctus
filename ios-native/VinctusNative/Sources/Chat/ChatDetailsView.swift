@@ -360,7 +360,7 @@ struct ChatDetailsView: View {
   private func confirm(_ pending: DetailsConfirmation) {
     switch pending {
     case .clear:
-      ChatClearedStore.clear(vm.conversationID)
+      ChatClearedStore.clear(vm.conversationID, uid: authVM.currentUserID)
       onCleared()
     case let .block(userID):
       Task {

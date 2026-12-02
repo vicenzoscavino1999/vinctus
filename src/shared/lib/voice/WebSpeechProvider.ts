@@ -43,6 +43,7 @@ const getSpeechRecognition = (): SpeechRecognitionType | null => {
 };
 
 export class WebSpeechProvider implements VoiceProvider {
+  private wantsListening = false;
   private recognition: SpeechRecognitionInstance | null = null;
   private synthesis: SpeechSynthesis | null = null;
   private _currentUtterance: SpeechSynthesisUtterance | null = null;
@@ -96,7 +97,8 @@ export class WebSpeechProvider implements VoiceProvider {
     if (!this.recognition) return;
 
     this.recognition.onstart = () => {
-      this.setState('listening');
+      if (this.wantsListening) this.setState('listening');
+      else this.recognition?.stop();
     };
 
     this.recognition.onresult = (event: SpeechRecognitionEvent) => {
@@ -167,6 +169,7 @@ export class WebSpeechProvider implements VoiceProvider {
     this.stopSpeaking();
 
     try {
+      this.wantsListening = true;
       this.recognition.start();
     } catch {
       // Already started, ignore
@@ -175,6 +178,7 @@ export class WebSpeechProvider implements VoiceProvider {
   }
 
   stopListening(): void {
+    this.wantsListening = false;
     if (this.recognition && this.state === 'listening') {
       try {
         this.recognition.stop();

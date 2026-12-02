@@ -40,13 +40,14 @@ final class ChatDetailsTests: XCTestCase {
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
 
-    XCTAssertNil(ChatClearedStore.clearedAt("dm_a_b", defaults: defaults))
-    ChatClearedStore.clear("dm_a_b", at: now, defaults: defaults)
-    XCTAssertEqual(ChatClearedStore.clearedAt("dm_a_b", defaults: defaults), now)
-    XCTAssertNil(ChatClearedStore.clearedAt("grp_g1", defaults: defaults))
+    XCTAssertNil(ChatClearedStore.clearedAt("dm_a_b", uid: "alice", defaults: defaults))
+    ChatClearedStore.clear("dm_a_b", uid: "alice", at: now, defaults: defaults)
+    XCTAssertEqual(ChatClearedStore.clearedAt("dm_a_b", uid: "alice", defaults: defaults), now)
+    XCTAssertNil(ChatClearedStore.clearedAt("grp_g1", uid: "alice", defaults: defaults))
 
-    ChatClearedStore.restore("dm_a_b", defaults: defaults)
-    XCTAssertNil(ChatClearedStore.clearedAt("dm_a_b", defaults: defaults))
+    XCTAssertNil(ChatClearedStore.clearedAt("dm_a_b", uid: "bob", defaults: defaults))
+    ChatClearedStore.restore("dm_a_b", uid: "alice", defaults: defaults)
+    XCTAssertNil(ChatClearedStore.clearedAt("dm_a_b", uid: "alice", defaults: defaults))
   }
 
   // MARK: Files and search

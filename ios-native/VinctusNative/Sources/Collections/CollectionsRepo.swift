@@ -307,7 +307,6 @@ enum CollectionsRepoError: LocalizedError {
 }
 
 final class FirebaseCollectionsRepo: CollectionsRepo {
-  private static let itemsLimit = 100
 
   private func collectionsRef() throws -> CollectionReference {
     guard FirebaseApp.app() != nil else { throw CollectionsRepoError.firebaseNotConfigured }
@@ -397,7 +396,7 @@ final class FirebaseCollectionsRepo: CollectionsRepo {
 
   /// Mirrors `getCollectionItems`.
   func fetchItems(collectionID: String) async throws -> [CollectionItem] {
-    try await newestItems(collectionID: collectionID, limit: Self.itemsLimit)
+    try await newestItems(collectionID: collectionID, limit: nil)
   }
 
   /// The most recently updated folders, for "Recientes".
@@ -418,11 +417,11 @@ final class FirebaseCollectionsRepo: CollectionsRepo {
     }
   }
 
-  func newestItems(collectionID: String, limit: Int) async throws -> [CollectionItem] {
-    let snapshot = try await collectionsRef().document(collectionID).collection(FirestoreSubcollections.items)
+  func newestItems(collectionID: String, limit: Int?) async throws -> [CollectionItem] {
+    var query = try collectionsRef().document(collectionID).collection(FirestoreSubcollections.items)
       .order(by: "createdAt", descending: true)
-      .limit(to: limit)
-      .getDocuments()
+    if let limit { query = query.limit(to: limit) }
+    let snapshot = try await query.getDocuments()
     return snapshot.documents.map { document in
       let data = document.data()
       return CollectionItem(

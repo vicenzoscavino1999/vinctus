@@ -236,7 +236,8 @@ export default function ConversationDetailsPage() {
           tone="gold"
           onClose={close}
           onConfirm={() => {
-            clearConversationLocally(conversationId);
+            if (!uid) return;
+            clearConversationLocally(uid, conversationId);
             showToast('Chat limpiado localmente', 'success');
             close();
           }}

@@ -224,13 +224,10 @@ final class EncounterDetailViewModel: ObservableObject {
         isAttending = false
         attendeesCount = attendeesCount.map { max(0, $0 - 1) }
       } else {
-        guard !isFull else {
-          errorMessage = "Aforo completo."
-          return
-        }
         try await repo.joinEncounter(encounterID: encounter.id, uid: uid)
         isAttending = true
-        attendeesCount = (attendeesCount ?? 0) + 1
+        let next = (attendeesCount ?? 0) + 1
+        attendeesCount = encounter.capacity.flatMap { $0 > 0 ? min(next, $0) : nil } ?? next
       }
       errorMessage = nil
     } catch {

@@ -57,7 +57,12 @@ export const createEvent = async (ownerId: string, input: CreateEventInput): Pro
   const safeOwnerId = validate(uidSchema, ownerId, { field: 'ownerId' });
   const normalizedInput = normalizeCreateEventInput(input);
   const safeInput = validate(createEventInputSchema, normalizedInput, { field: 'input' });
-  return runWrite('events.createEvent', () => createEventRaw(safeOwnerId, safeInput));
+  // Firestore queues the original write when offline. Replaying it would allocate another ID.
+  try {
+    return await createEventRaw(safeOwnerId, safeInput);
+  } catch (error) {
+    throw toAppError(error, { operation: 'events.createEvent' });
+  }
 };
 
 export const updateEvent = async (eventId: string, input: CreateEventInput): Promise<void> => {

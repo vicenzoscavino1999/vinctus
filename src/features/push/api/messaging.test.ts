@@ -85,6 +85,17 @@ describe('push on this browser', () => {
     expect(record()).toBeNull();
   });
 
+  it('retains the enabled device if both ways to disable it fail, so the person can retry', async () => {
+    permission = 'granted';
+    await enablePushOnThisDevice('ana');
+    firestoreMock.deletePushToken.mockRejectedValueOnce(new Error('offline'));
+    unsubscribe.mockResolvedValueOnce(false);
+    await expect(disablePushOnThisDevice()).rejects.toThrow('No se pudieron desactivar');
+    expect(pushEnabledOnThisDevice('ana')).toBe(true);
+    await disablePushOnThisDevice();
+    expect(pushEnabledOnThisDevice('ana')).toBe(false);
+  });
+
   it('turning it off deletes the token and ends the subscription', async () => {
     permission = 'granted';
     await enablePushOnThisDevice('ana');

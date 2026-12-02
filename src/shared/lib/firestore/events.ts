@@ -1,5 +1,6 @@
 import {
   collection,
+  collectionGroup,
   deleteDoc as _deleteDoc,
   doc,
   getCountFromServer as _getCountFromServer,
@@ -11,7 +12,6 @@ import {
   query,
   serverTimestamp,
   Timestamp,
-  updateDoc as _updateDoc,
   where,
   type FieldValue,
 } from 'firebase/firestore';
@@ -113,11 +113,6 @@ const getCountFromServer = ((...args: unknown[]) => {
   return (_getCountFromServer as (...innerArgs: unknown[]) => unknown)(...args);
 }) as typeof _getCountFromServer;
 
-const updateDoc = ((...args: unknown[]) => {
-  trackFirestoreWrite('firestore.updateDoc');
-  return (_updateDoc as (...innerArgs: unknown[]) => unknown)(...args);
-}) as typeof _updateDoc;
-
 const deleteDoc = ((...args: unknown[]) => {
   trackFirestoreWrite('firestore.deleteDoc');
   return (_deleteDoc as (...innerArgs: unknown[]) => unknown)(...args);
@@ -155,17 +150,15 @@ export async function createEvent(ownerId: string, input: CreateEventInput): Pro
 }
 
 export async function updateEvent(eventId: string, input: CreateEventInput): Promise<void> {
-  await updateDoc(doc(db, COLLECTIONS.events, eventId), {
-    title: input.title,
-    description: input.description,
-    startAt: input.startAt,
-    endAt: input.endAt ?? null,
-    city: input.city,
-    venue: input.venue,
-    capacity: input.capacity,
-    visibility: input.visibility,
+  await httpsCallable(
+    functions,
+    'editEncounter',
+  )({
+    ...input,
+    eventId,
+    startAt: input.startAt.getTime(),
+    endAt: input.endAt?.getTime() ?? null,
     coverUrl: input.coverUrl ?? null,
-    updatedAt: serverTimestamp(),
   });
 }
 
@@ -227,15 +220,38 @@ export async function getUpcomingEvents(
 
   const upcoming = mapSnap(upcomingSnap);
   if (!ownerId) return upcoming;
-  const own = await getDocs(
-    query(collection(db, COLLECTIONS.events), where('createdBy', '==', ownerId)),
+  const [own, bookings] = await Promise.all([
+    getDocs(query(collection(db, COLLECTIONS.events), where('createdBy', '==', ownerId))),
+    getDocs(query(collectionGroup(db, SUBCOLLECTIONS.attendees), where('uid', '==', ownerId))),
+  ]);
+  const events = new Map(upcoming.map((event) => [event.id, event]));
+  for (const event of mapSnap(own)) {
+    if (event.startAt && event.startAt >= now.toDate()) events.set(event.id, event);
+  }
+  const ids = bookings.docs.flatMap((booking) => {
+    const ref = booking.ref.parent.parent;
+    return ref?.parent.path === COLLECTIONS.events && !events.has(ref.id) ? [ref.id] : [];
+  });
+  const reserved = await Promise.all(
+    ids.map(async (id) => {
+      try {
+        return await getEvent(id);
+      } catch (error) {
+        if (
+          error &&
+          typeof error === 'object' &&
+          'code' in error &&
+          error.code === 'permission-denied'
+        )
+          return null;
+        throw error;
+      }
+    }),
   );
-  const privateEvents = mapSnap(own).filter(
-    (event) => event.visibility === 'private' && event.startAt && event.startAt >= now.toDate(),
-  );
-  return [...upcoming, ...privateEvents].sort(
-    (a, b) => a.startAt!.getTime() - b.startAt!.getTime(),
-  );
+  for (const event of reserved) {
+    if (event?.startAt && event.startAt >= now.toDate()) events.set(event.id, event);
+  }
+  return [...events.values()].sort((a, b) => a.startAt!.getTime() - b.startAt!.getTime());
 }
 
 export async function joinEvent(eventId: string, uid: string): Promise<void> {

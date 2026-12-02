@@ -43,9 +43,9 @@ final class GroupSuggestionsViewModel: ObservableObject {
   @Published private(set) var isShowingCachedData = false
 
   private let repo: GroupsRepo
-  private let limit: Int
+  private let limit: Int?
 
-  init(repo: GroupsRepo, limit: Int) {
+  init(repo: GroupsRepo, limit: Int?) {
     self.repo = repo
     self.limit = limit
   }
@@ -62,7 +62,9 @@ final class GroupSuggestionsViewModel: ObservableObject {
     errorMessage = nil
     defer { isLoading = false }
     do {
-      let page = try await repo.fetchGroups(limit: limit)
+      let page: GroupsPage
+      if let limit { page = try await repo.fetchGroups(limit: limit) }
+      else { page = try await repo.searchCatalog() }
       groups = page.items
       isShowingCachedData = page.isFromCache
     } catch {

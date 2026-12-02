@@ -41,8 +41,8 @@ final class DiscoverSearchIntegrationTests: EmulatorTestCase {
     let scienceGroups = try await discoverRepo.fetchCategoryGroups(categoryID: "science", limit: 50)
     XCTAssertTrue(scienceGroups.contains(where: { $0.id == groupRef.documentID }))
 
-    let exactGroups = try await FirebaseGroupsRepo().groupsNamed("Física " + tag)
-    XCTAssertTrue(exactGroups.contains { $0.id == groupRef.documentID })
+    let catalog = try await FirebaseGroupsRepo().searchCatalog()
+    XCTAssertTrue(catalog.items.contains { $0.id == groupRef.documentID })
 
     // 4. Category library returns contributions for the category with resolved author displayName.
     let contributionTitle = "Ondas gravitacionales \(tag)"

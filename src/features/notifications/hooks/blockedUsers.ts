@@ -11,11 +11,13 @@ export type BlockedUsers = {
 export function useBlockedUsers(uid: string): BlockedUsers {
   const [blocked] = useState<BlockedUsers>(() => {
     let pending: Promise<Set<string>> | null = null;
-    // A failure only means nobody is hidden; the lists still load.
     const fetchBlocked = () =>
       getBlockedUsers(uid)
         .then((ids) => new Set(ids))
-        .catch(() => new Set<string>());
+        .catch((error: unknown) => {
+          pending = null;
+          throw error;
+        });
     return {
       get: () => (pending ??= fetchBlocked()),
       refresh: () => (pending = fetchBlocked()),

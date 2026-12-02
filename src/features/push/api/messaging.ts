@@ -145,12 +145,10 @@ async function currentToken(): Promise<string> {
 
 /** Ends this browser's subscription, so its old token stops working at FCM too. */
 async function unsubscribeBrowser(): Promise<void> {
-  try {
-    const registration = await navigator.serviceWorker.getRegistration(PUSH_WORKER_SCOPE);
-    const subscription = await registration?.pushManager.getSubscription();
-    await subscription?.unsubscribe();
-  } catch {
-    // Already gone, or the browser has no push: nothing to end.
+  const registration = await navigator.serviceWorker.getRegistration(PUSH_WORKER_SCOPE);
+  const subscription = await registration?.pushManager.getSubscription();
+  if (subscription && !(await subscription.unsubscribe())) {
+    throw new Error('El navegador no confirmó la baja de los avisos.');
   }
 }
 
@@ -172,9 +170,11 @@ export async function enablePushOnThisDevice(uid: string): Promise<void> {
 export async function disablePushOnThisDevice(): Promise<void> {
   const record = readDeviceRecord();
   if (!record) return;
-  clearDeviceRecord();
-  await deletePushToken(record.token).catch(() => undefined);
-  await unsubscribeBrowser();
+  const results = await Promise.allSettled([deletePushToken(record.token), unsubscribeBrowser()]);
+  if (results.every((result) => result.status === 'rejected')) {
+    throw new Error('No se pudieron desactivar los avisos. Intenta de nuevo.');
+  }
+  if (readDeviceRecord()?.token === record.token) clearDeviceRecord();
 }
 
 /**
@@ -186,8 +186,8 @@ export async function refreshPushOnThisDevice(uid: string, now = Date.now()): Pr
   if (!record || !webPushKey() || typeof navigator === 'undefined') return;
   if (!('serviceWorker' in navigator)) return;
   if (record.uid !== uid) {
-    clearDeviceRecord();
     await unsubscribeBrowser();
+    if (readDeviceRecord()?.token === record.token) clearDeviceRecord();
     return;
   }
   if (notificationPermission() !== 'granted') {

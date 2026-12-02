@@ -99,6 +99,69 @@ export const reserveEventSeat = functions.https.onCall(async (data, context) => 
   return { joined: true };
 });
 
+// Capacity edits and reservations lock the same event. Counting attendee documents also
+// covers older reservations whose asynchronous display counter has not caught up yet.
+export const editEncounter = functions.https.onCall(async (data, context) => {
+  const uid = context.auth?.uid;
+  if (!uid) throw new functions.https.HttpsError('unauthenticated', 'Inicia sesión.');
+  const nullableText = (value: unknown, max: number) =>
+    value === null || (typeof value === 'string' && value.length <= max);
+  const validTime = (value: unknown): value is number =>
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= -62135596800000 &&
+    value <= 253402300799999;
+  if (
+    !data ||
+    typeof data.eventId !== 'string' ||
+    !data.eventId ||
+    data.eventId.includes('/') ||
+    typeof data.title !== 'string' ||
+    !data.title.trim() ||
+    data.title.length > 120 ||
+    !nullableText(data.description, 2000) ||
+    !nullableText(data.city, 80) ||
+    !nullableText(data.venue, 120) ||
+    !nullableText(data.coverUrl, 600) ||
+    !validTime(data.startAt) ||
+    (data.endAt !== null && (!validTime(data.endAt) || data.endAt < data.startAt)) ||
+    !['public', 'private'].includes(data.visibility) ||
+    (data.capacity !== null &&
+      !(Number.isInteger(data.capacity) && data.capacity >= 0 && data.capacity <= 100000))
+  ) {
+    throw new functions.https.HttpsError('invalid-argument', 'Revisa los datos del encuentro.');
+  }
+  const event = db.collection(COLLECTIONS.events).doc(data.eventId);
+  await db.runTransaction(async (tx) => {
+    const current = (await tx.get(event)).data();
+    if (!current || current.createdBy !== uid) {
+      throw new functions.https.HttpsError('permission-denied', 'No puedes editar este encuentro.');
+    }
+    if (data.capacity > 0 && current.capacity !== data.capacity) {
+      const booked = (await tx.get(event.collection(SUBCOLLECTIONS.attendees).count())).data()
+        .count;
+      if (data.capacity < booked) {
+        throw new functions.https.HttpsError(
+          'failed-precondition',
+          'El aforo mínimo es ' + booked + ' por las reservas confirmadas.',
+        );
+      }
+    }
+    tx.update(event, {
+      title: data.title.trim(),
+      city: data.city,
+      venue: data.venue,
+      description: data.description,
+      capacity: data.capacity,
+      visibility: data.visibility,
+      coverUrl: data.coverUrl,
+      startAt: admin.firestore.Timestamp.fromMillis(data.startAt),
+      endAt: data.endAt === null ? null : admin.firestore.Timestamp.fromMillis(data.endAt),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+});
+
 // ==========================================================
 // 🏆 REPUTATION / KARMA SETTINGS
 // ==========================================================

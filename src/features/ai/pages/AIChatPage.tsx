@@ -4,8 +4,7 @@ import {
   useEffect,
   useCallback,
   type FormEvent,
-  type TouchEvent,
-  type MouseEvent,
+  type PointerEvent,
   type ChangeEvent,
 } from 'react';
 import { Link } from 'react-router-dom';
@@ -82,6 +81,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const acceptDictation = useRef(false);
   const isHoldingRef = useRef(false);
   const isMountedRef = useRef(true);
   const conversationSeqRef = useRef(0);
@@ -109,10 +109,10 @@ function AIChatSession({ userId }: { userId: string | null }) {
   }, []);
 
   useEffect(() => {
-    if (isListening && interimText) {
+    if (acceptDictation.current && interimText) {
       setInput(interimText.slice(0, MAX_MESSAGE_CHARS));
     }
-  }, [isListening, interimText]);
+  }, [interimText]);
 
   useEffect(() => {
     if (messages.length > 0) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -132,8 +132,11 @@ function AIChatSession({ userId }: { userId: string | null }) {
   }, [stopSpeaking, stopListening]);
 
   const handleMicDown = useCallback(
-    (e: TouchEvent | MouseEvent) => {
+    (e: PointerEvent<HTMLButtonElement>) => {
+      if (!e.isPrimary || e.button !== 0) return;
       e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      acceptDictation.current = true;
       isHoldingRef.current = true;
       startListening();
     },
@@ -174,6 +177,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
 
   const handleResetConversation = () => {
     if (isLoading) return;
+    acceptDictation.current = false;
     conversationSeqRef.current += 1;
     stopSpeaking();
     stopListening();
@@ -202,6 +206,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
     if (!text || text.length > MAX_MESSAGE_CHARS || isLoading) return;
 
     stopListening();
+    acceptDictation.current = false;
     const requestSeq = conversationSeqRef.current;
     const attachedImage = image;
     const shouldGenerateImage = generateImage;
@@ -356,6 +361,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
                       key={suggestion}
                       type="button"
                       onClick={() => {
+                        acceptDictation.current = false;
                         setInput(suggestion);
                         inputRef.current?.focus();
                       }}
@@ -541,7 +547,10 @@ function AIChatSession({ userId }: { userId: string | null }) {
                   ref={inputRef}
                   type="text"
                   value={input}
-                  onChange={(e) => setInput(e.target.value)}
+                  onChange={(e) => {
+                    acceptDictation.current = false;
+                    setInput(e.target.value);
+                  }}
                   maxLength={MAX_MESSAGE_CHARS}
                   placeholder={isListening ? 'Hablando...' : 'Escribe un mensaje...'}
                   disabled={isLoading}
@@ -549,17 +558,16 @@ function AIChatSession({ userId }: { userId: string | null }) {
                   autoCorrect="off"
                   className="h-10 min-w-0 flex-1 bg-transparent px-3 text-base text-white placeholder:text-neutral-500 focus:outline-none disabled:opacity-50"
                 />
-                {voiceSupported && !input.trim() && (
+                {voiceSupported && (isListening || !input.trim()) && (
                   <button
                     type="button"
-                    onMouseDown={handleMicDown}
-                    onMouseUp={handleMicUp}
-                    onMouseLeave={handleMicUp}
-                    onTouchStart={handleMicDown}
-                    onTouchEnd={handleMicUp}
+                    onPointerDown={handleMicDown}
+                    onPointerUp={handleMicUp}
+                    onPointerCancel={handleMicUp}
+                    onLostPointerCapture={handleMicUp}
                     disabled={isLoading}
                     aria-label="Mantener para hablar"
-                    className={`flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
+                    className={`flex h-10 w-10 shrink-0 touch-none select-none items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
                       isListening
                         ? 'animate-pulse bg-red-500 text-white'
                         : 'text-neutral-400 hover:bg-white/[0.06] hover:text-white'

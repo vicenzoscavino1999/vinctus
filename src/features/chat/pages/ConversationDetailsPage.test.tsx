@@ -198,7 +198,9 @@ describe('ConversationDetailsPage', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: /Limpiar chat local/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
-    const stored = JSON.parse(window.localStorage.getItem('vinctus:clearedConversations') ?? '{}');
+    const stored = JSON.parse(
+      window.localStorage.getItem('vinctus:clearedConversations:me') ?? '{}',
+    );
     expect(stored.dm_ana_me).toEqual(expect.any(Number));
   });
 

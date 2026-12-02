@@ -172,7 +172,9 @@ const CreateEventModal = ({
         typeof submitError === 'object' && submitError && 'code' in submitError
           ? String((submitError as { code?: unknown }).code).toLowerCase()
           : '';
-      if (errorCode.includes('permission')) {
+      if (submitError instanceof Error && submitError.message.startsWith('El aforo mínimo es ')) {
+        setError(submitError.message);
+      } else if (errorCode.includes('permission')) {
         setError('No tienes permisos para guardar este encuentro.');
       } else {
         setError(

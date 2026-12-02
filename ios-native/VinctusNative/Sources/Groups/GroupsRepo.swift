@@ -116,7 +116,7 @@ struct GroupUpdate: Equatable {
 
 protocol GroupsRepo {
   func fetchGroups(limit: Int) async throws -> GroupsPage
-  func groupsNamed(_ name: String) async throws -> [GroupSummary]
+  func searchCatalog() async throws -> GroupsPage
   func fetchGroupDetail(groupID: String, recentPostLimit: Int, topMemberLimit: Int) async throws -> GroupDetail?
   func isMember(groupID: String, uid: String) async throws -> Bool
   /// Joins a public group, like the web's `joinPublicGroup`. Private groups need a request on the web.
@@ -140,8 +140,8 @@ protocol GroupsRepo {
 }
 
 extension GroupsRepo {
-  func groupsNamed(_ name: String) async throws -> [GroupSummary] {
-    try await fetchGroups(limit: 50).items.filter { $0.name == name }
+  func searchCatalog() async throws -> GroupsPage {
+    try await fetchGroups(limit: 50)
   }
 }
 
@@ -178,12 +178,12 @@ final class FirebaseGroupsRepo: GroupsRepo {
     self.db = db
   }
 
-  func groupsNamed(_ name: String) async throws -> [GroupSummary] {
+  func searchCatalog() async throws -> GroupsPage {
     guard FirebaseApp.app() != nil else { throw GroupsRepoError.firebaseNotConfigured }
     let query = (db ?? Firestore.firestore()).collection(FirestoreCollections.groups)
-      .whereField("name", isEqualTo: name).limit(to: 10)
-    let (snapshot, _) = try await getDocumentsWithFallback(query)
-    return snapshot.documents.map { mapGroupSummary(id: $0.documentID, data: $0.data()) }
+    let (snapshot, cached) = try await getDocumentsWithFallback(query)
+    let groups = snapshot.documents.map { mapGroupSummary(id: $0.documentID, data: $0.data()) }
+    return GroupsPage(items: groups, isFromCache: cached || snapshot.metadata.isFromCache)
   }
 
   func fetchGroups(limit: Int) async throws -> GroupsPage {
