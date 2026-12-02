@@ -26,13 +26,13 @@ struct PrivacyChoices: Equatable {
   }
 
   /// Reads `settings.privacy`; anything missing or of the wrong type stays on.
-  init(privacy: [String: Any]?) {
+  init(privacy: [String: Any]?, publicProfile: [String: Any]? = nil) {
     self.init(
-      accountVisibility: (privacy?["accountVisibility"] as? String) == ProfileAccountVisibility.private.rawValue
-        ? .private
-        : .public,
-      allowDirectMessages: (privacy?["allowDirectMessages"] as? Bool) != false,
-      showInSearch: (privacy?["showInSearch"] as? Bool) != false,
+      accountVisibility: (privacy?["accountVisibility"] as? String).flatMap(ProfileAccountVisibility.init(rawValue:))
+        ?? (publicProfile?["accountVisibility"] as? String).flatMap(ProfileAccountVisibility.init(rawValue:))
+        ?? .public,
+      allowDirectMessages: (privacy?["allowDirectMessages"] as? Bool) ?? (publicProfile?["allowDirectMessages"] as? Bool) ?? true,
+      showInSearch: (privacy?["showInSearch"] as? Bool) ?? (publicProfile?["showInSearch"] as? Bool) ?? true,
       showOnlineStatus: (privacy?["showOnlineStatus"] as? Bool) != false,
       showLastActive: (privacy?["showLastActive"] as? Bool) != false
     )
@@ -53,6 +53,32 @@ struct PrivacyChoices: Equatable {
       case .showInSearch: showInSearch = newValue
       case .showOnlineStatus: showOnlineStatus = newValue
       case .showLastActive: showLastActive = newValue
+      }
+    }
+  }
+}
+
+enum PrivacyControl: Hashable {
+  case account
+  case choice(PrivacyChoice)
+
+  var isPresence: Bool {
+    self == .choice(.showOnlineStatus) || self == .choice(.showLastActive)
+  }
+}
+
+extension PrivacyChoices {
+  subscript(control: PrivacyControl) -> Bool {
+    get {
+      switch control {
+      case .account: return accountVisibility == .private
+      case .choice(let choice): return self[choice]
+      }
+    }
+    set {
+      switch control {
+      case .account: accountVisibility = newValue ? .private : .public
+      case .choice(let choice): self[choice] = newValue
       }
     }
   }
@@ -124,11 +150,15 @@ struct PrivacyChoicesSection: View {
           }
           .buttonStyle(.bordered)
         }
-      } else {
-        accountPrivateToggle
+      } else if userID != nil && viewModel.privacyLoadedFor == userID {
+        privacyToggle(.account, title: "Cuenta privada",
+                      detail: "Solo seguidores aprobados ven tus publicaciones", systemImage: "lock")
         ForEach(PrivacyChoice.allCases) { choice in
-          choiceToggle(choice)
+          privacyToggle(.choice(choice), title: choice.title,
+                        detail: choice.detail(isOn: viewModel.privacy[choice]), systemImage: choice.systemImage)
         }
+      } else if userID != nil {
+        ProgressView("Cargando privacidad…")
       }
 
       NavigationLink(destination: BlockedUsersView()) {
@@ -141,41 +171,27 @@ struct PrivacyChoicesSection: View {
     }
   }
 
-  private var isDisabled: Bool {
-    userID == nil || viewModel.isLoadingPrivacy || viewModel.isSavingPrivacy
-  }
-
-  private var accountPrivateToggle: some View {
-    Toggle(
-      isOn: Binding(
-        get: { viewModel.accountVisibility == .private },
-        set: { isPrivate in
-          Task { await viewModel.setAccountPrivate(isPrivate, userID: userID) }
+  private func privacyToggle(
+    _ control: PrivacyControl, title: String, detail: String, systemImage: String
+  ) -> some View {
+    let isSaving = viewModel.pendingPrivacy.contains(control)
+    return Toggle(isOn: Binding(
+      get: { viewModel.privacy[control] },
+      set: { enabled in
+        viewModel.setPrivacy(control, enabled: enabled, userID: userID)
+      }
+    )) {
+      VStack(alignment: .leading, spacing: 4) {
+        toggleLabel(title: title, detail: detail, systemImage: systemImage)
+        if isSaving {
+          Text("Guardando…").font(.caption).foregroundStyle(.secondary)
+        } else if viewModel.failedPrivacy.contains(control) {
+          Text("No se pudo guardar. Vuelve a tocar el interruptor.")
+            .font(.caption).foregroundStyle(.red)
         }
-      )
-    ) {
-      toggleLabel(
-        title: "Cuenta privada",
-        detail: "Solo seguidores aprobados ven tus publicaciones",
-        systemImage: "lock"
-      )
+      }
     }
-    .disabled(isDisabled)
-  }
-
-  private func choiceToggle(_ choice: PrivacyChoice) -> some View {
-    let isOn = viewModel.privacy[choice]
-    return Toggle(
-      isOn: Binding(
-        get: { viewModel.privacy[choice] },
-        set: { enabled in
-          Task { await viewModel.setPrivacyChoice(choice, enabled: enabled, userID: userID) }
-        }
-      )
-    ) {
-      toggleLabel(title: choice.title, detail: choice.detail(isOn: isOn), systemImage: choice.systemImage)
-    }
-    .disabled(isDisabled)
+    .disabled(isSaving)
   }
 
   private func toggleLabel(title: String, detail: String, systemImage: String) -> some View {

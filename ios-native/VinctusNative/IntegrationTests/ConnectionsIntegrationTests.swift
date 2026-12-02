@@ -51,7 +51,7 @@ final class ConnectionsIntegrationTests: EmulatorTestCase {
     draft.title = "Noche de estrellas"
     draft.city = "Lima"
     draft.venue = "Parque del Amor"
-    draft.capacityText = "20"
+    draft.capacityText = "2"
     draft.startAt = Date().addingTimeInterval(24 * 60 * 60)
     let encounterID = try await repo.createEncounter(draft, ownerID: host.uid)
     let hostIsAttending = try await repo.isAttending(encounterID: encounterID, uid: host.uid)
@@ -65,6 +65,15 @@ final class ConnectionsIntegrationTests: EmulatorTestCase {
     let guestJoined = try await repo.isAttending(encounterID: encounterID, uid: guest.uid)
     XCTAssertTrue(guestJoined)
 
+    try await repo.joinEncounter(encounterID: encounterID, uid: guest.uid)
+    let extra = try await makeUser("Última plaza")
+    do {
+      try await repo.joinEncounter(encounterID: encounterID, uid: extra.uid)
+      XCTFail("The last seat already belongs to Diego")
+    } catch let error as ConnectionsRepoError {
+      XCTAssertEqual(error, .fullEncounter)
+    }
+    try await signIn(guest)
     try await repo.leaveEncounter(encounterID: encounterID, uid: guest.uid)
     let guestLeft = try await repo.isAttending(encounterID: encounterID, uid: guest.uid)
     XCTAssertFalse(guestLeft)

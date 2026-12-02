@@ -307,7 +307,6 @@ enum CollectionsRepoError: LocalizedError {
 }
 
 final class FirebaseCollectionsRepo: CollectionsRepo {
-  private static let collectionsLimit = 50
   private static let itemsLimit = 100
 
   private func collectionsRef() throws -> CollectionReference {
@@ -329,7 +328,6 @@ final class FirebaseCollectionsRepo: CollectionsRepo {
   func fetchCollections() async throws -> [UserCollection] {
     let snapshot = try await collectionsRef()
       .order(by: "createdAt", descending: true)
-      .limit(to: Self.collectionsLimit)
       .getDocuments()
     return snapshot.documents.map { document in
       let data = document.data()

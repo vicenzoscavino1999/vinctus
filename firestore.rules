@@ -155,12 +155,8 @@ service cloud.firestore {
     }
 
     function isKarmaFieldsUnchanged() {
-      return !request.resource.data.keys().hasAny(['reputation', 'karmaGlobal', 'karmaByInterest'])
-        || (
-          request.resource.data.reputation == resource.data.reputation
-          && request.resource.data.karmaGlobal == resource.data.karmaGlobal
-          && request.resource.data.karmaByInterest == resource.data.karmaByInterest
-        );
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['reputation', 'karmaGlobal', 'karmaByInterest']);
     }
 
     function isUserCountersValidOnCreate() {
@@ -1228,10 +1224,13 @@ service cloud.firestore {
     }
 
     function canJoinEvent(eventId) {
-      let event = get(/databases/$(database)/documents/events/$(eventId));
-      return event.data != null
-        && (event.data.visibility == 'public'
-          || (isAuthenticated() && event.data.createdBy == request.auth.uid));
+      let event = getAfter(/databases/$(database)/documents/events/$(eventId)).data;
+      let deadline = event.get('endAt', null) == null ? event.startAt : event.endAt;
+      return deadline > request.time
+        && (event.visibility == 'public' || event.createdBy == request.auth.uid)
+        && (event.get('capacity', null) == null || event.capacity == 0
+          || (event.createdBy == request.auth.uid
+            && !('lastReservationAt' in event) && event.get('attendeesCount', 0) == 0));
     }
 
     function isValidEventCreate() {

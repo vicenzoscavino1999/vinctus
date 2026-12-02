@@ -18,11 +18,11 @@ enum LegalConfig {
   }
 
   static var supportEmail: String {
-    stringValue(for: "VINCTUS_SUPPORT_EMAIL", fallback: "support@vinctus.app")
+    stringValue(for: "VINCTUS_SUPPORT_EMAIL", fallback: "vicenzoscavino52@gmail.com")
   }
 
   static var securityEmail: String {
-    stringValue(for: "VINCTUS_SECURITY_EMAIL", fallback: "security@vinctus.app")
+    stringValue(for: "VINCTUS_SECURITY_EMAIL", fallback: "vicenzoscavino52@gmail.com")
   }
 
   /// Host of the web API routes (`api/chat`).

@@ -1112,6 +1112,31 @@ describe('Firestore Rules - critical access controls', () => {
     await assertFails(env.unauthenticatedContext().firestore().doc('presence/user_a').get());
   });
 
+  it('saves private and public account settings for profiles with partial legacy karma fields', async () => {
+    const env = await getRulesTestEnv();
+    const uid = 'legacy_owner';
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      for (const collection of ['users', 'users_public']) {
+        await ctx.firestore().doc(`${collection}/${uid}`).set({ karmaGlobal: 4 });
+      }
+    });
+    const db = env.authenticatedContext(uid).firestore();
+    const owner = db.doc(`users/${uid}`);
+    const mirror = db.doc(`users_public/${uid}`);
+    for (const visibility of ['private', 'public']) {
+      const batch = db.batch();
+      batch.set(
+        owner,
+        { settings: { privacy: { accountVisibility: visibility } } },
+        { merge: true },
+      );
+      batch.set(mirror, { accountVisibility: visibility }, { merge: true });
+      await assertSucceeds(batch.commit());
+      expect((await mirror.get()).get('accountVisibility')).toBe(visibility);
+      expect((await owner.get()).get('karmaGlobal')).toBe(4);
+    }
+  });
+
   it('protects user counters and validates profile text limits on users and users_public', async () => {
     const env = await getRulesTestEnv();
     await env.withSecurityRulesDisabled(async (ctx) => {

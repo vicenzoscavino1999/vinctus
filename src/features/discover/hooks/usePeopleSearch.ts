@@ -55,6 +55,7 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<PersonResult[]>([]);
   const [suggested, setSuggested] = useState<PersonResult[]>([]);
+  const [exactGroups, setExactGroups] = useState<FirestoreGroup[]>([]);
   const [groups, setGroups] = useState<FirestoreGroup[]>([]);
   const [searching, setSearching] = useState(false);
   const [loadingSuggested, setLoadingSuggested] = useState(true);
@@ -143,6 +144,7 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
   const isSearching = trimmed.length >= MIN_QUERY_LENGTH;
 
   useEffect(() => {
+    setExactGroups([]);
     if (!isSearching) {
       setResults([]);
       setSearching(false);
@@ -154,7 +156,11 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
       setSearching(true);
       setSearchError(null);
       try {
-        const people = await withStatus(await searchUsersByDisplayName(trimmed, 20));
+        const [people, exact] = await Promise.all([
+          searchUsersByDisplayName(trimmed, 20).then(withStatus),
+          getGroups(trimmed).catch(() => [] as FirestoreGroup[]),
+        ]);
+        if (active) setExactGroups(exact);
         if (active) setResults(people);
       } catch (error) {
         console.error('Error searching users:', error);
@@ -174,7 +180,8 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
   const matchingGroups = useMemo(() => {
     if (!isSearching) return [];
     const needle = normalize(trimmed);
-    return groups
+    const exactIds = new Set(exactGroups.map((group) => group.id));
+    return [...exactGroups, ...groups.filter((group) => !exactIds.has(group.id))]
       .filter((group) => {
         const categoryLabel = group.categoryId
           ? (CATEGORIES.find((category) => category.id === group.categoryId)?.label ?? '')
@@ -184,7 +191,7 @@ export function usePeopleSearch(currentUid: string | null, initialQuery: string)
         );
       })
       .slice(0, 6);
-  }, [groups, isSearching, trimmed]);
+  }, [groups, exactGroups, isSearching, trimmed]);
 
   const update = (uid: string, change: (person: PersonResult) => PersonResult) => {
     setResults((previous) => previous.map((item) => (item.uid === uid ? change(item) : item)));

@@ -2,6 +2,7 @@ import {
   doc,
   getDoc as _getDoc,
   onSnapshot as _onSnapshot,
+  runTransaction,
   serverTimestamp,
   Timestamp,
   updateDoc as _updateDoc,
@@ -460,42 +461,49 @@ export async function getUserSettings(uid: string): Promise<UserSettingsReadMode
 
 export async function updateNotificationSettings(
   uid: string,
-  settings: NotificationSettingsInput,
+  settings: Partial<NotificationSettingsInput>,
 ): Promise<void> {
-  await updateDoc(doc(db, COLLECTIONS.users, uid), {
-    'settings.notifications': settings,
-  });
+  const fields = Object.fromEntries(
+    Object.entries(settings).map(([key, value]) => [`settings.notifications.${key}`, value]),
+  );
+  if (Object.keys(fields).length) await updateDoc(doc(db, COLLECTIONS.users, uid), fields);
 }
 
 export async function updatePrivacySettings(
   uid: string,
-  settings: PrivacySettingsInput,
+  settings: Partial<PrivacySettingsInput>,
 ): Promise<void> {
-  const batch = writeBatch(db);
-  batch.update(doc(db, COLLECTIONS.users, uid), {
-    'settings.privacy': settings,
+  const userRef = doc(db, COLLECTIONS.users, uid);
+  await runTransaction(db, async (tx) => {
+    const updates = Object.fromEntries(
+      Object.entries(settings).map(([key, value]) => [`settings.privacy.${key}`, value]),
+    );
+    if (!Object.keys(updates).length) return;
+    if (settings.showOnlineStatus !== undefined || settings.showLastActive !== undefined) {
+      const current = normalizePrivacySettings((await tx.get(userRef)).data()?.settings?.privacy);
+      const showOnline = settings.showOnlineStatus ?? current.showOnlineStatus;
+      const showLastActive = settings.showLastActive ?? current.showLastActive;
+      tx.set(doc(db, COLLECTIONS.presence, uid), {
+        showOnline,
+        showLastActive,
+        lastActiveAt: showOnline || showLastActive ? serverTimestamp() : null,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    tx.update(userRef, updates);
+    const mirror = Object.fromEntries(
+      Object.entries(settings).filter(([key]) =>
+        ['accountVisibility', 'allowDirectMessages', 'showInSearch'].includes(key),
+      ),
+    );
+    if (Object.keys(mirror).length) {
+      tx.set(
+        doc(db, COLLECTIONS.usersPublic, uid),
+        { ...mirror, updatedAt: serverTimestamp() },
+        { merge: true },
+      );
+    }
   });
-  // Other people read these from the public profile: the chat rule checks
-  // allowDirectMessages and people search skips showInSearch === false.
-  batch.set(
-    doc(db, COLLECTIONS.usersPublic, uid),
-    {
-      accountVisibility: settings.accountVisibility,
-      allowDirectMessages: settings.allowDirectMessages,
-      showInSearch: settings.showInSearch,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true },
-  );
-  // Saving happens while active, so the time is fresh; none when both are off.
-  const sharesPresence = settings.showOnlineStatus || settings.showLastActive;
-  batch.set(doc(db, COLLECTIONS.presence, uid), {
-    lastActiveAt: sharesPresence ? serverTimestamp() : null,
-    showOnline: settings.showOnlineStatus,
-    showLastActive: settings.showLastActive,
-    updatedAt: serverTimestamp(),
-  });
-  await batch.commit();
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(PRESENCE_CHOICES_EVENT));
   }

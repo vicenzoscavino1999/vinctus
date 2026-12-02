@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, Plus } from 'lucide-react';
+import { useAuth } from '@/context/auth';
 import { useAppState } from '@/context/app-state';
 import { getGroups } from '@/features/groups/api';
 import { useSessionResource } from '@/shared/hooks/useSessionResource';
@@ -20,9 +21,9 @@ type Props = {
   filters: DiscoverFilters;
 };
 
-const readOnboardingInterests = (): Set<string> => {
+const readOnboardingInterests = (uid?: string): Set<string> => {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem('vinctus_interests') ?? '[]');
+    const parsed: unknown = JSON.parse(localStorage.getItem(`vinctus_interests:${uid}`) ?? '[]');
     return new Set(Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : []);
   } catch {
     return new Set();
@@ -33,7 +34,8 @@ const readOnboardingInterests = (): Set<string> => {
 export default function InterestsSection({ query, filters }: Props) {
   const { followedCategories } = useAppState();
   const groups = useSessionResource('discover:groups', getGroups);
-  const [interests] = useState(readOnboardingInterests);
+  const { user } = useAuth();
+  const interests = useMemo(() => readOnboardingInterests(user?.uid), [user?.uid]);
   const followed = useMemo(() => new Set(followedCategories), [followedCategories]);
   const members = useMemo(() => membersByCategory(groups.data ?? []), [groups.data]);
   const categories = useMemo(

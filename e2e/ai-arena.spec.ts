@@ -10,7 +10,8 @@ test.describe('IA Chat y Arena', () => {
         localStorage.clear();
         sessionStorage.clear();
         sessionStorage.setItem('__vinctus_ai_e2e_init', '1');
-        localStorage.setItem('vinctus_onboarding_complete', 'true');
+        for (const uid of ['user_a', 'user_b', 'user_c'])
+          localStorage.setItem(`vinctus_onboarding_complete:${uid}`, 'true');
       }
     });
   });

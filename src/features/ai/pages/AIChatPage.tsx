@@ -237,6 +237,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
     } catch (error) {
       console.error('Chat error:', error);
       if (!isMountedRef.current || conversationSeqRef.current !== requestSeq) return;
+      setInput(text);
       setMessages((prev) => [
         ...prev,
         {

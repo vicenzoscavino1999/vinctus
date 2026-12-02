@@ -120,9 +120,18 @@ final class FirebaseNotificationsRepo: NotificationsRepo {
   }
 
   func fetchMentionsOnly() async -> Bool {
-    guard let session = try? context() else { return false }
-    let (db, uid) = session
-    let data = try? await db.collection(FirestoreCollections.users).document(uid).getDocument().data()
+    (try? await readMentionsOnly()) ?? false
+  }
+
+  func setMentionsOnly(_ enabled: Bool) async throws {
+    let (db, uid) = try context()
+    try await db.collection(FirestoreCollections.users).document(uid)
+      .updateData(["settings.notifications.mentionsOnly": enabled])
+  }
+
+  func readMentionsOnly() async throws -> Bool {
+    let (db, uid) = try context()
+    let data = try await db.collection(FirestoreCollections.users).document(uid).getDocument().data()
     let notifications = (data?["settings"] as? [String: Any])?["notifications"] as? [String: Any]
     return notifications?["mentionsOnly"] as? Bool == true
   }

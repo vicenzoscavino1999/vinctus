@@ -69,6 +69,36 @@ import {
 admin.initializeApp();
 const db = admin.firestore();
 
+export const reserveEventSeat = functions.https.onCall(async (data, context) => {
+  const uid = context.auth?.uid;
+  if (!uid) throw new functions.https.HttpsError('unauthenticated', 'Inicia sesión para unirte.');
+  const id = data?.eventId;
+  if (typeof id !== 'string' || !id || id.includes('/') || id.length > 1500) {
+    throw new functions.https.HttpsError('invalid-argument', 'Encuentro no válido.');
+  }
+  const event = db.collection(COLLECTIONS.events).doc(id);
+  const attendees = event.collection(SUBCOLLECTIONS.attendees);
+  const member = attendees.doc(uid);
+  await db.runTransaction(async (tx) => {
+    const snapshot = await tx.get(event);
+    const info = snapshot.data();
+    if (!info || (info.visibility !== 'public' && info.createdBy !== uid)) {
+      throw new functions.https.HttpsError('permission-denied', 'Encuentro no disponible.');
+    }
+    if ((await tx.get(member)).exists) return;
+    if ((info.endAt ?? info.startAt).toMillis() <= Date.now()) {
+      throw new functions.https.HttpsError('failed-precondition', 'El encuentro ya terminó.');
+    }
+    if (info.capacity > 0 && (await tx.get(attendees.count())).data().count >= info.capacity) {
+      throw new functions.https.HttpsError('failed-precondition', 'Aforo completo.');
+    }
+    // Serialize reservations on the parent, including events created before this workflow.
+    tx.update(event, { lastReservationAt: FieldValue.serverTimestamp() });
+    tx.create(member, { uid, joinedAt: FieldValue.serverTimestamp() });
+  });
+  return { joined: true };
+});
+
 // ==========================================================
 // 🏆 REPUTATION / KARMA SETTINGS
 // ==========================================================

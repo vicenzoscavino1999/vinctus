@@ -294,6 +294,19 @@ final class NotificationsViewModelTests: XCTestCase {
     XCTAssertEqual(repo.requestCalls.filter { $0 == .groups }.count, 1, "Only the failed source is asked again")
   }
 
+  func testOnlyAnAcceptedCollaborationOpensTheContact() async {
+    let repo = FakeNotificationsRepo()
+    let vm = NotificationsViewModel(repo: repo)
+    let invitation = request(.collaboration, "c1")
+    var contactsOpened = 0
+    repo.failsAccept = true
+    await vm.accept(invitation) { contactsOpened += 1 }
+    XCTAssertEqual(contactsOpened, 0)
+    repo.failsAccept = false
+    await vm.accept(invitation) { contactsOpened += 1 }
+    XCTAssertEqual(contactsOpened, 1)
+  }
+
   func testAcceptingRemovesTheRequest() async {
     let repo = FakeNotificationsRepo()
     repo.requests = [.groups: [request(.groups, "g1")]]

@@ -179,7 +179,14 @@ const EventDetailModal = ({
       }
     } catch (error) {
       console.error('Error updating attendance:', error);
-      showToast('No se pudo actualizar tu asistencia.', 'error');
+      const message = error instanceof Error ? error.message : '';
+      if (message === 'Aforo completo.' && event.capacity) setLocalCount(event.capacity);
+      showToast(
+        ['Aforo completo.', 'El encuentro ya terminó.'].includes(message)
+          ? message
+          : 'No se pudo actualizar tu asistencia.',
+        'error',
+      );
     } finally {
       setIsLoading(false);
     }

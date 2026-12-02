@@ -81,13 +81,16 @@ export interface CollectionItemWrite {
 
 export const getUserCollections = async (
   uid: string,
-  limitCount: number = LARGE_LIST_LIMIT,
+  limitCount?: number,
 ): Promise<CollectionRead[]> => {
-  const safeLimit = Math.min(LARGE_LIST_LIMIT, Math.max(1, Math.floor(limitCount)));
+  const limits =
+    limitCount === undefined
+      ? []
+      : [limit(Math.min(LARGE_LIST_LIMIT, Math.max(1, Math.floor(limitCount))))];
   const q = query(
     collection(db, COLLECTIONS.users, uid, SUBCOLLECTIONS.collections),
     orderBy('createdAt', 'desc'),
-    limit(safeLimit),
+    ...limits,
   );
   const snapshot = await getDocs(q);
   trackFirestoreRead('firestore.getDocs', snapshot.size);

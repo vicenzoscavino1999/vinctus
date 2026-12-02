@@ -36,8 +36,8 @@ describe('SupportModal', () => {
 
     const supportLink = screen.getByRole('link', { name: /Escribir por correo/i });
     const securityLink = screen.getByRole('link', { name: /Reporte de seguridad/i });
-    expect(supportLink).toHaveAttribute('href', 'mailto:support@vinctus.app');
-    expect(securityLink).toHaveAttribute('href', 'mailto:security@vinctus.app');
+    expect(supportLink).toHaveAttribute('href', 'mailto:vicenzoscavino52@gmail.com');
+    expect(securityLink).toHaveAttribute('href', 'mailto:vicenzoscavino52@gmail.com');
   });
 
   it('submits a valid support ticket with normalized production appVersion', async () => {

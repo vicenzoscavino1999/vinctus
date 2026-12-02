@@ -60,7 +60,8 @@ const isLoggedIn = async (page) => {
 const login = async (page) => {
   await page.addInitScript(() => {
     localStorage.clear();
-    localStorage.setItem('vinctus_onboarding_complete', 'true');
+    for (const uid of ['user_a', 'user_b', 'user_c'])
+      localStorage.setItem(`vinctus_onboarding_complete:${uid}`, 'true');
   });
   await page.goto(`${baseUrl}/`);
 
@@ -76,7 +77,9 @@ const login = async (page) => {
     .click();
 
   await page.waitForFunction(
-    () => !!document.querySelector('button[aria-label*="Crear"]') || !!document.querySelector('[aria-label*="Descub"]'),
+    () =>
+      !!document.querySelector('button[aria-label*="Crear"]') ||
+      !!document.querySelector('[aria-label*="Descub"]'),
     undefined,
     { timeout: 20000 },
   );
@@ -126,7 +129,10 @@ const measureFeed = async (page) => {
 };
 
 const openConversation = async (page) => {
-  const firstRow = page.locator('a,button,[role="button"]').filter({ hasText: /Bob|Alice|Carla|mensaje|chat|dm_/i }).first();
+  const firstRow = page
+    .locator('a,button,[role="button"]')
+    .filter({ hasText: /Bob|Alice|Carla|mensaje|chat|dm_/i })
+    .first();
   if (await firstRow.isVisible({ timeout: 2500 }).catch(() => false)) {
     await firstRow.click();
     await wait(1200);

@@ -192,8 +192,15 @@ final class StoryPlayer: ObservableObject {
   func restart() {
     progress = 0
     restartCount += 1
-    avPlayer?.seek(to: .zero)
+    if let avPlayer {
+      Task { _ = await Self.rewind(avPlayer) }
+    }
     applyVideoPlayback()
+  }
+
+  /// Back to the very first frame: a plain seek can stop at the nearest keyframe instead.
+  static func rewind(_ player: AVPlayer) async -> Bool {
+    await player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
   }
 
   func retry() {

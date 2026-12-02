@@ -36,6 +36,7 @@ const OnboardingFlow = ({ onComplete }: OnboardingFlowProps) => {
   const [interests, setInterests] = useState<string[]>([]);
   const [groups, setGroups] = useState<FirestoreGroup[] | null>(null);
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+  const [failedSelections, setFailedSelections] = useState<string[]>([]);
   const [finishing, setFinishing] = useState(false);
 
   // Someone who already had an account (or already posted) goes straight in.
@@ -48,7 +49,7 @@ const OnboardingFlow = ({ onComplete }: OnboardingFlowProps) => {
         const created = profile?.createdAt?.getTime?.() ?? Date.now();
         const isExisting = Date.now() - created > NEW_ACCOUNT_MS || (profile?.postsCount ?? 0) > 0;
         if (isExisting) {
-          safeSetItem('vinctus_onboarding_complete', 'true');
+          safeSetItem(`vinctus_onboarding_complete:${uid}`, 'true');
           onComplete();
         } else {
           setChecking(false);
@@ -96,15 +97,30 @@ const OnboardingFlow = ({ onComplete }: OnboardingFlowProps) => {
   const finish = async () => {
     if (finishing) return;
     setFinishing(true);
-    safeSetItem('vinctus_interests', JSON.stringify(interests));
-    if (uid) {
-      // One that fails doesn't stop the others or the welcome.
-      await Promise.allSettled([
-        ...interests.map((categoryId) => followCategoryWithSync(categoryId, uid)),
-        ...selectedGroups.map((groupId) => joinPublicGroup(groupId, uid)),
-      ]);
+    if (!uid) return;
+    const choices = [
+      ...interests.map((id) => ({
+        label: CATEGORIES.find((c) => c.id === id)?.label ?? id,
+        save: () => followCategoryWithSync(id, uid),
+      })),
+      ...selectedGroups.map((id) => ({
+        label: groups?.find((g) => g.id === id)?.name ?? id,
+        save: () => joinPublicGroup(id, uid),
+      })),
+    ];
+    const results = await Promise.allSettled(choices.map((choice) => choice.save()));
+    safeSetItem(
+      `vinctus_interests:${uid}`,
+      JSON.stringify(interests.filter((_, i) => results[i].status === 'fulfilled')),
+    );
+    const failed = choices
+      .filter((_, i) => results[i].status === 'rejected')
+      .map((choice) => choice.label);
+    if (failed.length) {
+      setFailedSelections(failed);
+      setFinishing(false);
+      return;
     }
-    safeSetItem('vinctus_onboarding_complete', 'true');
     onComplete();
   };
 
@@ -114,6 +130,19 @@ const OnboardingFlow = ({ onComplete }: OnboardingFlowProps) => {
     else void finish();
   };
 
+  if (failedSelections.length) {
+    return (
+      <div className="mx-auto max-w-md p-6">
+        <h1 className="text-xl font-semibold">Algunas selecciones quedaron pendientes</h1>
+        <p role="alert" className="my-4">
+          {failedSelections.join(', ')}
+        </p>
+        <button className="rounded-full bg-brand-gold px-5 py-2 text-black" onClick={onComplete}>
+          Continuar a Vinctus
+        </button>
+      </div>
+    );
+  }
   if (checking) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-bg">

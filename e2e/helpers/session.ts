@@ -8,9 +8,8 @@ export const SEEDED_USERS = {
 
 export const prepareOnboardingState = async (page: Page): Promise<void> => {
   await page.addInitScript(() => {
-    localStorage.clear();
-    sessionStorage.clear();
-    localStorage.setItem('vinctus_onboarding_complete', 'true');
+    for (const uid of ['user_a', 'user_b', 'user_c'])
+      localStorage.setItem(`vinctus_onboarding_complete:${uid}`, 'true');
   });
 };
 
