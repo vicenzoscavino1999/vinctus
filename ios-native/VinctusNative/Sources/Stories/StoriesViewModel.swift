@@ -7,20 +7,26 @@ final class StoriesViewModel: ObservableObject {
   @Published private(set) var isLoading = false
   @Published private(set) var isPublishing = false
   @Published var errorMessage: String?
-  /// Stories opened in this session, to dim the ring of people already seen (like the web).
+  /// Stories already watched, to dim the ring of people already seen (like the web) and to start
+  /// each person at their first new story. Kept on the phone until the stories expire.
   @Published private(set) var seenStoryIDs: Set<String> = []
 
   private let repo: StoriesRepo
+  private let seenStore: SeenStoriesStore?
+  private var userID: String?
   private var sessionGeneration = 0
 
-  init(repo: StoriesRepo) {
+  init(repo: StoriesRepo, seenStore: SeenStoriesStore? = nil) {
     self.repo = repo
+    self.seenStore = seenStore
   }
 
-  func reset() {
+  /// Starts over for the signed-in account (nil when signed out).
+  func reset(userID: String? = nil) {
     sessionGeneration += 1
+    self.userID = userID
     groups = []
-    seenStoryIDs = []
+    seenStoryIDs = userID.flatMap { seenStore?.load(userID: $0) } ?? []
     errorMessage = nil
     isLoading = false
     isPublishing = false
@@ -101,7 +107,11 @@ final class StoriesViewModel: ObservableObject {
   }
 
   func markSeen(_ story: Story) {
+    guard !seenStoryIDs.contains(story.id) else { return }
     seenStoryIDs.insert(story.id)
+    if let userID {
+      seenStore?.markSeen(story, userID: userID)
+    }
   }
 
   func isSeen(_ group: StoryGroup) -> Bool {

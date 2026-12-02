@@ -14,7 +14,7 @@ final class StoriesTests: XCTestCase {
     let advanced = await player.seek(to: halfway, toleranceBefore: .zero, toleranceAfter: .zero)
     XCTAssertTrue(advanced)
     XCTAssertGreaterThan(player.currentTime().seconds, 0)
-    let rewound = await StoryViewer.rewind(player)
+    let rewound = await StoryPlayer.rewind(player)
     XCTAssertTrue(rewound)
     XCTAssertEqual(player.currentTime().seconds, 0, accuracy: 0.02)
   }
@@ -78,8 +78,8 @@ final class StoriesTests: XCTestCase {
   }
 
   func testEmptyYouTubeEmbedIDProducesBlankPage() {
-    let html = YouTubeEmbedView.html(videoID: "!!!")
-    XCTAssertFalse(html.contains("<iframe"))
+    let html = YouTubeStoryPlayer.html(videoID: "!!!")
+    XCTAssertFalse(html.contains("<script"))
   }
 
   @MainActor
