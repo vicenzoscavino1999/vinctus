@@ -48,6 +48,9 @@ export function MentionSuggestions({
                 </span>
               )}
               <span className="min-w-0 truncate">{name}</span>
+              {person.username && (
+                <span className="truncate text-xs text-neutral-400">@{person.username}</span>
+              )}
             </button>
           </li>
         );

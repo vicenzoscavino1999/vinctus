@@ -21,6 +21,7 @@ type Session = {
   pending: string | null;
   progress: number;
   error: string | null;
+  draftConflict: boolean;
 };
 const EMPTY: Session = {
   draft: '',
@@ -29,6 +30,7 @@ const EMPTY: Session = {
   pending: null,
   progress: 0,
   error: null,
+  draftConflict: false,
 };
 const keyFor = (uid: string, conversationId: string) => JSON.stringify([uid, conversationId]);
 
@@ -36,6 +38,7 @@ const keyFor = (uid: string, conversationId: string) => JSON.stringify([uid, con
 export class ConversationOutbox {
   private sessions = new Map<string, Session>();
   private database?: Promise<IDBPDatabase>;
+  private revisions = new Map<string, string | undefined>();
   private restores = new Map<string, Promise<void>>();
   private listeners = new Set<() => void>();
   constructor(private deps = { send: sendMessage, upload: uploadMessageAttachment }) {}
@@ -49,20 +52,31 @@ export class ConversationOutbox {
       throw error;
     }));
   }
-  restore(uid: string, id: string) {
+  restore(uid: string, id: string, reload = false) {
     const key = keyFor(uid, id);
     const existing = this.restores.get(key);
-    if (existing) return existing;
+    if (existing && !reload) return existing;
+    const before = this.snapshot(uid, id);
     const task = (async () => {
       try {
         const db = await this.db();
         const tx = db.transaction('drafts');
-        const [draft, files, failed] = await Promise.all([
+        const [revision, draft, files, failed] = await Promise.all([
+          tx.store.get([key, 'revision']),
           tx.store.get([key, 'draft']),
           tx.store.get([key, 'files']),
           tx.store.getAll(IDBKeyRange.bound([key, 'message'], [key, 'message', []])),
         ]);
-        this.patch(uid, id, { draft: draft ?? '', files: files ?? [], failed: failed ?? [] });
+        const current = this.snapshot(uid, id);
+        if (reload && (current.draft !== before.draft || current.files !== before.files)) return;
+        this.revisions.set(key, revision);
+        this.patch(uid, id, {
+          draft: draft ?? '',
+          files: files ?? [],
+          failed: failed ?? [],
+          draftConflict: false,
+          error: null,
+        });
       } catch {
         this.patch(uid, id, { error: 'El guardado local no está disponible en este navegador.' });
       }
@@ -77,17 +91,32 @@ export class ConversationOutbox {
     message?: OutboxMessage | string,
   ) {
     const key = keyFor(uid, id);
-    if (!this.restores.has(key)) return;
+    if (!this.revisions.has(key)) return true; // Storage unavailable: keep the live composer usable.
+    const editing = changes.draft !== undefined || changes.files !== undefined;
+    if (editing && this.snapshot(uid, id).draftConflict) return false;
+    const before = this.revisions.get(key);
+    const next = editing ? crypto.randomUUID() : undefined;
+    // Reserve the revision before awaiting so this tab's consecutive edits are ordered.
+    if (next) this.revisions.set(key, next);
     try {
       const tx = (await this.db()).transaction('drafts', 'readwrite');
+      if (next && (await tx.store.get([key, 'revision'])) !== before) {
+        await tx.done;
+        this.patch(uid, id, { draftConflict: true });
+        return false;
+      }
       const writes = Object.entries(changes).map(([field, value]) =>
         value.length ? tx.store.put(value, [key, field]) : tx.store.delete([key, field]),
       );
+      if (next) writes.push(tx.store.put(next, [key, 'revision']));
       if (typeof message === 'string') writes.push(tx.store.delete([key, 'message', message]));
       else if (message) writes.push(tx.store.put(message, [key, 'message', message.id]));
       await Promise.all([...writes, tx.done]);
+      return true;
     } catch {
+      if (next && this.revisions.get(key) === next) this.revisions.set(key, before);
       this.patch(uid, id, { error: 'No se pudo guardar el borrador en este dispositivo.' });
+      return false;
     }
   }
   subscribe = (listener: () => void) => {
@@ -136,7 +165,7 @@ export class ConversationOutbox {
     photo?: string | null,
   ) {
     const state = this.snapshot(uid, id);
-    if (state.pending) return;
+    if (state.pending || (!retry && state.draftConflict)) return;
     if (retry && !state.failed.some((message) => message.id === retry.id)) return;
     const message = retry ?? {
       id: crypto.randomUUID(),
@@ -155,7 +184,15 @@ export class ConversationOutbox {
       error: null,
       ...(retry ? {} : { draft: '', files: [] }),
     });
-    if (!retry) await this.persist(uid, id, { draft: '', files: [] }, message);
+    if (!retry && !(await this.persist(uid, id, { draft: '', files: [] }, message))) {
+      const current = this.snapshot(uid, id);
+      this.patch(uid, id, {
+        pending: null,
+        draft: current.draft || state.draft,
+        files: current.files.length ? current.files : state.files,
+      });
+      return;
+    }
     try {
       const total = Math.max(
         1,

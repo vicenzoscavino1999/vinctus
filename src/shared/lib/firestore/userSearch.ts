@@ -24,6 +24,7 @@ const fetchSize = (limitCount: number, extra = 0) =>
   Math.min(MAX_FETCH, limitCount * OVERFETCH_FACTOR + extra);
 
 interface PublicUserRaw {
+  username?: string;
   displayName?: string | null;
   photoURL?: string | null;
   accountVisibility?: AccountVisibility;
@@ -35,6 +36,9 @@ const toSearchResult = (docSnap: QueryDocumentSnapshot): PublicUserRead | null =
   if (data.showInSearch === false) return null;
   return {
     uid: docSnap.id,
+    ...(typeof data.username === 'string' && data.username.trim()
+      ? { username: data.username.trim() }
+      : {}),
     displayName: data.displayName ?? null,
     photoURL: data.photoURL ?? null,
     accountVisibility: data.accountVisibility === 'private' ? 'private' : 'public',

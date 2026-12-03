@@ -13,6 +13,8 @@ type Props = {
   onFiles: (files: File[]) => void;
   onRemove: (id: string) => void;
   sending: boolean;
+  draftConflict?: boolean;
+  onReloadDraft?: () => void;
   progress: number;
   failed: OutboxMessage[];
   error: string | null;
@@ -39,7 +41,11 @@ export default function MessageComposer(props: Props) {
   };
   const hasContent = !!props.value.trim() || props.files.length > 0;
   const canSend =
-    !props.sending && !busy && hasContent && props.value.length <= LIMITS.messages.textMaxLength;
+    !props.sending &&
+    !props.draftConflict &&
+    !busy &&
+    hasContent &&
+    props.value.length <= LIMITS.messages.textMaxLength;
   useLayoutEffect(() => {
     const node = input.current;
     if (!node) return;
@@ -57,6 +63,15 @@ export default function MessageComposer(props: Props) {
       }}
       className="shrink-0 space-y-2 border-t border-neutral-900 pb-1 pt-2"
     >
+      {props.draftConflict && (
+        <div role="alert" className="text-sm text-amber-300">
+          El borrador cambió en otra pestaña. Puedes copiar tus cambios antes de cargar la versión
+          guardada.{' '}
+          <button type="button" className="underline" onClick={props.onReloadDraft}>
+            Cargar borrador guardado
+          </button>
+        </div>
+      )}
       {(error || props.error) && (
         <p role="alert" className="text-sm text-red-400">
           {error || props.error}

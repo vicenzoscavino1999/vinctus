@@ -24,6 +24,25 @@ export function activeMention(text: string, caret: number): MentionQuery | null 
 export const mentionToken = (name: string): string =>
   `@${name.trim().split(/\s+/u).filter(Boolean).join(MENTION_JOINER)}`;
 
+/** Keep a distinct, visible token for each selected account, including namesakes in old accounts without a username. */
+export function pickMention(
+  uid: string,
+  name: string,
+  username: string | undefined,
+  picks: MentionPick[],
+): MentionPick {
+  const existing = picks.find((pick) => pick.uid === uid);
+  if (existing) return existing;
+  const taken = new Set(picks.map((pick) => mentionToken(pick.name)));
+  let label = name;
+  if (taken.has(mentionToken(label))) {
+    let number = 2;
+    label = name + '·' + (username || number++);
+    while (taken.has(mentionToken(label))) label = name + '·' + number++;
+  }
+  return { uid, name: label };
+}
+
 /** Puts "@Name " in place of the "@query" being typed. */
 export function insertMention(
   text: string,

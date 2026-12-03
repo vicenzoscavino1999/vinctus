@@ -5,6 +5,20 @@ import XCTest
 final class MentionsTests: XCTestCase {
   private let nbsp = Mentions.joiner
 
+  func testNamesakesKeepTheirOwnNotificationsAfterEitherMentionIsRemoved() throws {
+    let first = Mentions.pick(uid: "one", name: "Rosa", username: nil, among: [])
+    for username in [nil, "rosa_dos"] as [String?] {
+      let second = Mentions.pick(uid: "two", name: "Rosa", username: username, among: [first])
+      let picks = try JSONDecoder().decode([Mentions.Pick].self, from: JSONEncoder().encode([first, second]))
+      let a = Mentions.token(for: first.name), b = Mentions.token(for: second.name)
+      XCTAssertNotEqual(a, b)
+      XCTAssertEqual(Mentions.mentionedUIDs(in: a + " y " + b, picks: picks, authorUID: nil), ["one", "two"])
+      XCTAssertEqual(Mentions.mentionedUIDs(in: a, picks: picks, authorUID: nil), ["one"])
+      XCTAssertEqual(Mentions.mentionedUIDs(in: b, picks: picks, authorUID: nil), ["two"])
+      XCTAssertEqual(Mentions.pick(uid: "two", name: "Rosa", username: username, among: picks), second)
+    }
+  }
+
   func testEditedMentionMustStillBeAWholeName() {
     let bruno = Mentions.Pick(uid: "bruno", name: "Bruno")
     XCTAssertEqual(Mentions.mentionedUIDs(in: "@Brunotti", picks: [bruno], authorUID: nil), [])

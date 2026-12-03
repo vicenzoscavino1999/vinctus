@@ -5,6 +5,7 @@ import {
   MENTION_JOINER,
   mentionedUids,
   mentionToken,
+  pickMention,
   splitMentions,
 } from './mentions';
 
@@ -41,6 +42,22 @@ describe('mentions', () => {
     const all = many.map((pick) => mentionToken(pick.name)).join(' ');
     expect(mentionedUids(all, many)).toHaveLength(10);
   });
+
+  it.each([undefined, 'rosa_dos'])(
+    'keeps the selected namesake after removing either mention, with username %s',
+    (username) => {
+      const first = pickMention('one', 'Rosa', undefined, []);
+      const second = pickMention('two', 'Rosa', username, [first]);
+      const restored = JSON.parse(JSON.stringify([first, second]));
+      const a = mentionToken(first.name);
+      const b = mentionToken(second.name);
+      expect(a).not.toBe(b);
+      expect(mentionedUids(a + ' y ' + b, restored)).toEqual(['one', 'two']);
+      expect(mentionedUids(a, restored)).toEqual(['one']);
+      expect(mentionedUids(b, restored)).toEqual(['two']);
+      expect(pickMention('two', 'Rosa', username, restored)).toEqual(second);
+    },
+  );
 
   it('only notifies for the complete selected name', () => {
     const picks = [{ uid: 'b', name: 'Bruno' }];

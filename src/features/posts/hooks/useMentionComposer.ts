@@ -11,6 +11,7 @@ import { searchMentionCandidates, type MentionCandidate } from '@/features/posts
 import {
   activeMention,
   insertMention,
+  pickMention,
   mentionedUids,
   type MentionPick,
 } from '@/features/posts/model/mentions';
@@ -85,11 +86,9 @@ export function useMentionComposer({
   const pick = (person: MentionCandidate) => {
     if (!active) return;
     const name = person.displayName?.trim() || 'Usuario';
-    const next = insertMention(text, active, name);
-    const nextPicks = [
-      ...picks.filter((item) => item.uid !== person.uid && item.name !== name),
-      { uid: person.uid, name },
-    ];
+    const picked = pickMention(person.uid, name, person.username, picks);
+    const next = insertMention(text, active, picked.name);
+    const nextPicks = picks.includes(picked) ? picks : [...picks, picked];
     if (onPick) onPick(next.text, nextPicks);
     else {
       setText(next.text);

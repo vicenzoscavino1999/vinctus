@@ -183,6 +183,10 @@ export default function ConversationScreen({
           files={session.files}
           onFiles={(files) => outbox.add(user!.uid, conversationId, files)}
           onRemove={(id) => outbox.remove(user!.uid, conversationId, id)}
+          draftConflict={session.draftConflict}
+          onReloadDraft={() => {
+            if (uid) void outbox.restore(uid, conversationId, true);
+          }}
           sending={!!session.pending}
           progress={session.progress}
           failed={session.failed}

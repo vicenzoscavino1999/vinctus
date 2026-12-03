@@ -33,6 +33,21 @@ enum Mentions {
     "@" + name.split(whereSeparator: \.isWhitespace).joined(separator: joiner)
   }
 
+  static func pick(uid: String, name: String, username: String?, among picks: [Pick]) -> Pick {
+    if let existing = picks.first(where: { $0.uid == uid }) { return existing }
+    let taken = Set(picks.map { token(for: $0.name) })
+    var label = name
+    if taken.contains(token(for: label)) {
+      var number = 2
+      if let username, !username.isEmpty { label = name + "·" + username }
+      while taken.contains(token(for: label)) {
+        label = name + "·" + String(number)
+        number += 1
+      }
+    }
+    return Pick(uid: uid, name: label)
+  }
+
   /// Puts "@Name " in place of the "@query" at the end of the text.
   static func insert(_ name: String, into text: String) -> String {
     guard let query = trailingQuery(in: text) else { return text }
@@ -136,9 +151,9 @@ final class MentionSuggestionsModel: ObservableObject {
   /// Writes "@Name " in place of what was being typed and remembers who it is.
   func pick(_ user: DiscoverUser, in text: String) -> String {
     let name = user.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-    let pick = Mentions.Pick(uid: user.uid, name: name.isEmpty ? "Usuario" : name)
-    picks.removeAll { $0.uid == pick.uid || $0.name == pick.name }
-    picks.append(pick)
+    let pick = Mentions.pick(uid: user.uid, name: name.isEmpty ? "Usuario" : name,
+      username: user.username, among: picks)
+    if !picks.contains(pick) { picks.append(pick) }
     search?.cancel()
     results = []
     let next = Mentions.insert(pick.name, into: text)
@@ -179,6 +194,12 @@ struct MentionSuggestionsList: View {
                 .font(.subheadline)
                 .foregroundStyle(VinctusTokens.Color.textPrimary)
                 .lineLimit(1)
+              if let username = user.username {
+                Text("@" + username)
+                  .font(.caption)
+                  .foregroundStyle(VinctusTokens.Color.textMuted)
+                  .lineLimit(1)
+              }
               Spacer(minLength: 0)
             }
             .padding(.horizontal, 12)
@@ -186,7 +207,7 @@ struct MentionSuggestionsList: View {
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
-          .accessibilityLabel("Mencionar a \(user.displayName)")
+          .accessibilityLabel("Mencionar a \(user.displayName)" + (user.username.map { ", @\($0)" } ?? ""))
         }
       }
       .background(VinctusTokens.Color.surface)

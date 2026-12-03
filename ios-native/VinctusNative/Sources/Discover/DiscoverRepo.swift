@@ -3,6 +3,7 @@ import FirebaseFirestore
 import Foundation
 
 struct DiscoverUser: Identifiable, Hashable {
+  var username: String? = nil
   let uid: String
   let displayName: String
   let photoURL: String?
@@ -477,6 +478,7 @@ final class FirebaseDiscoverRepo: DiscoverRepo {
         : ProfileAccountVisibility.public
 
       return DiscoverUser(
+        username: FirestoreValue.string(data["username"]),
         uid: doc.documentID,
         displayName: displayName,
         photoURL: FirestoreValue.string(data["photoURL"]),

@@ -100,6 +100,49 @@ test.describe('Web/native conversation interoperability', () => {
     }
   });
 
+  test('protects the newer text and attachment when a stale tab tries to send', async ({
+    page,
+    context,
+  }) => {
+    const url = '/messages?conversation=dm_user_a_user_b';
+    const editor = (tab: typeof page) => tab.getByRole('textbox', { name: 'Mensaje', exact: true });
+    const send = (tab: typeof page) =>
+      tab.getByRole('button', { name: 'Enviar mensaje', exact: true });
+    const staleText = 'Versión inicial ' + Date.now();
+    const finalText = staleText + ' corregida';
+    const pdf = {
+      name: 'acuerdo.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n%%EOF'),
+    };
+    await page.goto(url);
+    await editor(page).fill(staleText);
+    const staleTab = await context.newPage();
+    await staleTab.goto(url);
+    await expect(editor(staleTab)).toHaveValue(staleText);
+    await editor(page).fill(finalText);
+    await page.getByLabel('Seleccionar adjuntos').setInputFiles(pdf);
+    await expect(page.getByRole('button', { name: 'Quitar acuerdo.pdf' })).toBeVisible();
+
+    await send(staleTab).click();
+    const reload = staleTab.getByRole('button', { name: 'Cargar borrador guardado' });
+    await expect(reload).toBeVisible();
+    await expect(editor(staleTab)).toHaveValue(staleText);
+    await page.reload();
+    await expect(editor(page)).toHaveValue(finalText);
+    await expect(page.getByRole('button', { name: 'Quitar acuerdo.pdf' })).toBeVisible();
+    await reload.click();
+    await expect(editor(staleTab)).toHaveValue(finalText);
+    await expect(staleTab.getByRole('button', { name: 'Quitar acuerdo.pdf' })).toBeVisible();
+    await send(staleTab).click();
+    const log = page.getByRole('log');
+    await expect(log.getByText(finalText, { exact: true })).toHaveCount(1, { timeout: 20000 });
+    await expect(log.getByText(staleText, { exact: true })).toHaveCount(0);
+    await send(page).click();
+    await expect(page.getByRole('button', { name: 'Cargar borrador guardado' })).toBeVisible();
+    await expect(log.getByText(finalText, { exact: true })).toHaveCount(1);
+  });
+
   test('records microphone audio, prepares WAV and sends it without text', async ({
     page,
   }, info) => {
