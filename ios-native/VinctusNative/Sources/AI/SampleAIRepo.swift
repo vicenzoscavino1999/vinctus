@@ -4,7 +4,7 @@ import Foundation
 
 #if SCREENSHOTS
 struct SampleAIRepo: AIRepo {
-  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> [AIChatMessage] {
+  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> AIChatMessage {
     try? await Task.sleep(for: .milliseconds(600))
     let reply = """
     Sí. Con un telescopio pequeño (60–80 mm) los anillos de Saturno ya se ven en una noche \
@@ -12,10 +12,7 @@ struct SampleAIRepo: AIRepo {
 
     ¿Quieres que cree un grupo para observarlos juntos?
     """
-    return history + [
-      AIChatMessage(role: "user", parts: [.init(text: message)]),
-      AIChatMessage(role: "model", parts: [.init(text: reply)], groupID: "g1"),
-    ]
+    return AIChatMessage(role: "model", parts: [.init(text: reply)], groupID: "g1")
   }
 
   func fetchArenaPersonas() async throws -> [ArenaPersona] {

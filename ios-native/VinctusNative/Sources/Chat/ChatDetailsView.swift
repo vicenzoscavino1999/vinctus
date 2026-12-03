@@ -8,6 +8,7 @@ struct ChatDetailsView: View {
   let photoURL: String?
   /// The chat's loaded messages, for Fotos y archivos and Buscar.
   let messages: [ChatMessage]
+  @ObservedObject var history: ConversationViewModel
   let chatRepo: ChatRepo
   let profileRepo: ProfileRepo
   let groupsRepo: any GroupsRepo
@@ -33,6 +34,7 @@ struct ChatDetailsView: View {
     title: String,
     photoURL: String?,
     messages: [ChatMessage],
+    history: ConversationViewModel,
     chatRepo: ChatRepo,
     profileRepo: ProfileRepo,
     groupsRepo: any GroupsRepo = AppRepos.groups(),
@@ -42,6 +44,7 @@ struct ChatDetailsView: View {
   ) {
     self.title = title
     self.photoURL = photoURL
+    self.history = history
     self.messages = messages
     self.chatRepo = chatRepo
     self.profileRepo = profileRepo
@@ -151,7 +154,7 @@ struct ChatDetailsView: View {
   private func sheetContent(_ shown: DetailsSheet) -> some View {
     switch shown {
     case .files:
-      ChatFilesSheet(files: files)
+      ChatFilesSheet(history: history, clearedAt: ChatClearedStore.clearedAt(history.conversationID, uid: authVM.currentUserID))
     case .search:
       ChatSearchSheet(messages: messages, currentUserID: authVM.currentUserID) { messageID in
         sheet = nil
@@ -591,7 +594,14 @@ private struct DetailsRow: View {
 
 /// Photos and videos in a grid, then audio and documents in a list.
 private struct ChatFilesSheet: View {
-  let files: [ChatDetailsContent.File]
+  @ObservedObject var history: ConversationViewModel
+  let clearedAt: Date?
+  @EnvironmentObject private var blockedUsers: BlockedUsersStore
+  private var files: [ChatDetailsContent.File] {
+    ChatDetailsContent.files(in: history.messages.filter { message in
+      blockedUsers.canShowContent(from: message.senderID) && clearedAt.map { message.createdAt > $0 } != false
+    })
+  }
   @Environment(\.dismiss) private var dismiss
   @State private var preview: ChatDetailsContent.File?
 
@@ -602,7 +612,8 @@ private struct ChatFilesSheet: View {
     NavigationStack {
       ScrollView {
         if files.isEmpty {
-          Text("Aún no hay fotos ni archivos en este chat.")
+          Text(history.errorMessage ?? (history.isLoading || history.hasOlderMessages
+            ? "Buscando archivos…" : "Aún no hay fotos ni archivos en este chat."))
             .font(.subheadline)
             .foregroundStyle(VinctusTokens.Color.textMuted)
             .padding(.top, 60)
@@ -629,11 +640,19 @@ private struct ChatFilesSheet: View {
               }
               .background(VinctusTokens.Color.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            Text("De los mensajes más recientes.")
-              .font(.caption)
-              .foregroundStyle(VinctusTokens.Color.textMuted)
           }
           .padding(16)
+        }
+        if history.hasOlderMessages {
+          Button(history.isLoadingOlder ? "Buscando archivos…" : "Buscar archivos anteriores") {
+            Task { await history.loadOlder() }
+          }
+          .disabled(history.isLoadingOlder)
+        }
+      }
+      .task(id: history.hasOlderMessages) {
+        while !Task.isCancelled && files.isEmpty && history.hasOlderMessages && !history.isLoadingOlder && history.errorMessage == nil {
+          await history.loadOlder()
         }
       }
       .background(VinctusTokens.Color.background)

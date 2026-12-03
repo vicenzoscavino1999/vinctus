@@ -236,11 +236,19 @@ final class AIChatResponseDecodingTests: XCTestCase {
       "action": { "type": "createGroup", "groupId": "grp_42" }
     }
     """
-    let messages = try FirebaseAIRepo.decodeChatResponse(from: Data(json.utf8), status: 200)
+    let reply = try FirebaseAIRepo.decodeChatResponse(from: Data(json.utf8), status: 200)
 
-    XCTAssertEqual(messages.count, 2)
-    XCTAssertNil(messages[0].groupID)
-    XCTAssertEqual(messages[1].groupID, "grp_42")
+    XCTAssertEqual(reply.text, "Grupo creado")
+    XCTAssertEqual(reply.groupID, "grp_42")
+  }
+
+  func testUsesTheFullReplyInsteadOfTrimmedHistory() throws {
+    let full = String(repeating: "a", count: 3200)
+    let data = try JSONSerialization.data(withJSONObject: [
+      "response": full,
+      "history": [["role": "model", "parts": [["text": String(full.prefix(2000))]]]]
+    ])
+    XCTAssertEqual(try FirebaseAIRepo.decodeChatResponse(from: data, status: 200).text, full)
   }
 
   func testEncodesHistoryWithoutGroupID() throws {
@@ -286,9 +294,22 @@ final class AIChatViewModelTests: XCTestCase {
     XCTAssertEqual(vm.messages.last?.groupID, "grp_9")
   }
 
+  func testOldTurnsAndTheirGroupLinksRemainVisible() async {
+    let repo = FakeAIRepo()
+    let vm = AIChatViewModel(repo: repo)
+    for turn in 0..<12 {
+      repo.chatReplyGroupID = turn == 0 ? "first-group" : nil
+      vm.draft = "Turno \(turn)"
+      await vm.sendNow()
+    }
+    XCTAssertEqual(vm.messages.count, 24)
+    XCTAssertEqual(vm.messages.first?.text, "Turno 0")
+    XCTAssertEqual(vm.messages.dropFirst().first?.groupID, "first-group")
+  }
+
   func testFailedSendPreservesNewDraftTyping() async {
     let repo = FakeAIRepo()
-    var continuation: CheckedContinuation<[AIChatMessage], Error>?
+    var continuation: CheckedContinuation<AIChatMessage, Error>?
     let started = expectation(description: "chat send started")
 
     repo.chatHandler = { _, _ in
@@ -314,7 +335,7 @@ final class AIChatViewModelTests: XCTestCase {
 
   func testResetClearsStateAndIgnoresInFlightReply() async {
     let repo = FakeAIRepo()
-    var continuation: CheckedContinuation<[AIChatMessage], Error>?
+    var continuation: CheckedContinuation<AIChatMessage, Error>?
     let started = expectation(description: "chat send started")
 
     repo.chatHandler = { _, _ in
@@ -330,10 +351,7 @@ final class AIChatViewModelTests: XCTestCase {
     await fulfillment(of: [started], timeout: 1.0)
 
     vm.reset()
-    continuation?.resume(returning: [
-      AIChatMessage(role: "user", parts: [.init(text: "Hola")]),
-      AIChatMessage(role: "model", parts: [.init(text: "Respuesta vieja")]),
-    ])
+    continuation?.resume(returning: AIChatMessage(role: "model", parts: [.init(text: "Respuesta vieja")]))
     await sendTask.value
 
     XCTAssertTrue(vm.messages.isEmpty)

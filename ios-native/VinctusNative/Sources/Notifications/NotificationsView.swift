@@ -206,13 +206,16 @@ struct NotificationsView: View {
       Section {
         EmptyNotice(
           icon: "bell",
-          text: vm.filter != .all
+          text: vm.hasMoreActivity ? "Hay más actividad por revisar." : vm.filter != .all
             ? "No hay actividad que coincida con tu filtro."
             : vm.mentionsOnly ? "Nadie te ha mencionado todavía." : "No hay actividad todavía."
         ) { EmptyView() }
       }
       .listRowSeparator(.hidden)
       .listRowBackground(SwiftUI.Color.clear)
+      .task(id: vm.filter) {
+        if vm.filter != .all, vm.hasMoreActivity { await vm.loadMore() }
+      }
     } else {
       ForEach(vm.sections) { section in
         Section {
@@ -226,23 +229,22 @@ struct NotificationsView: View {
             .textCase(nil)
         }
       }
-
-      if vm.hasMoreActivity {
-        Section {
-          Button {
-            Task { await vm.loadMore() }
-          } label: {
-            Text(vm.isLoadingMore ? "Cargando…" : "Cargar más")
-              .font(.subheadline.weight(.semibold))
-              .frame(maxWidth: .infinity)
-          }
-          .buttonStyle(.bordered)
-          .tint(VinctusTokens.Color.textSecondary)
-          .disabled(vm.isLoadingMore)
+    }
+    if vm.hasMoreActivity {
+      Section {
+        Button {
+          Task { await vm.loadMore() }
+        } label: {
+          Text(vm.isLoadingMore ? "Cargando…" : "Cargar más")
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity)
         }
-        .listRowSeparator(.hidden)
-        .listRowBackground(SwiftUI.Color.clear)
+        .buttonStyle(.bordered)
+        .tint(VinctusTokens.Color.textSecondary)
+        .disabled(vm.isLoadingMore)
       }
+      .listRowSeparator(.hidden)
+      .listRowBackground(SwiftUI.Color.clear)
     }
   }
 

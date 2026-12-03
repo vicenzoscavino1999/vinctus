@@ -272,7 +272,6 @@ final class FirebaseProfileContentRepo: ProfileContentRepo {
   func fetchContributions(uid: String) async throws -> [Contribution] {
     let snapshot = try await database().collection(FirestoreCollections.contributions)
       .whereField("userId", isEqualTo: uid)
-      .limit(to: 50)
       .getDocuments()
     return snapshot.documents
       .map { document in

@@ -4,7 +4,7 @@ import Foundation
 final class FakeAIRepo: AIRepo {
   var chatReplyText = "Respuesta de prueba"
   var chatReplyGroupID: String?
-  var chatHandler: ((String, [AIChatMessage]) async throws -> [AIChatMessage])?
+  var chatHandler: ((String, [AIChatMessage]) async throws -> AIChatMessage)?
   var failsChat = false
 
   var personas: [ArenaPersona] = [
@@ -22,13 +22,10 @@ final class FakeAIRepo: AIRepo {
   var turns: [ArenaTurn] = []
   var failsTurns = false
 
-  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> [AIChatMessage] {
+  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> AIChatMessage {
     if let chatHandler { return try await chatHandler(message, history) }
     if failsChat { throw FakeError() }
-    return history + [
-      AIChatMessage(role: "user", parts: [.init(text: message)]),
-      AIChatMessage(role: "model", parts: [.init(text: chatReplyText)], groupID: chatReplyGroupID),
-    ]
+    return AIChatMessage(role: "model", parts: [.init(text: chatReplyText)], groupID: chatReplyGroupID)
   }
 
   func fetchArenaPersonas() async throws -> [ArenaPersona] {

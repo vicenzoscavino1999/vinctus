@@ -315,10 +315,7 @@ final class FirebaseNotificationsRepo: NotificationsRepo {
     }
     async let blockedSnapshot = db.collection(FirestoreCollections.users).document(uid)
       .collection(FirestoreSubcollections.blockedUsers).getDocuments()
-    let newestActivity = activityQuery
-      .order(by: "createdAt", descending: true)
-      .limit(to: 20)
-    async let activitySnapshot = newestActivity.getDocuments()
+    async let activitySnapshot = activityQuery.whereField("read", isEqualTo: false).getDocuments()
     let requestCollections = [
       FirestoreCollections.followRequests,
       FirestoreCollections.groupRequests,
@@ -335,8 +332,6 @@ final class FirebaseNotificationsRepo: NotificationsRepo {
       let snapshot = try? await db.collection(collection)
         .whereField("toUid", isEqualTo: uid)
         .whereField("status", isEqualTo: "pending")
-        .order(by: "createdAt", descending: true)
-        .limit(to: 10)
         .getDocuments()
       total += (snapshot?.documents ?? []).filter {
         !blocked.contains(FirestoreValue.string($0.data()["fromUid"]) ?? "")

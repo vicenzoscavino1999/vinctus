@@ -53,9 +53,9 @@ final class AIChatViewModel: ObservableObject {
     isSending = true
 
     do {
-      let updated = try await repo.sendChatMessage(text, history: previous)
+      let reply = try await repo.sendChatMessage(text, history: previous)
       guard generation == sessionGeneration else { return }
-      messages = updated
+      messages.append(reply)
     } catch {
       guard generation == sessionGeneration else { return }
       messages = previous

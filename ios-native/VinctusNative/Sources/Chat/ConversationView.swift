@@ -313,6 +313,7 @@ struct ConversationView: View {
           title: title,
           photoURL: photoURL,
           messages: visibleMessages,
+          history: vm,
           chatRepo: repo,
           profileRepo: profileRepo,
           onJumpToMessage: { messageID in

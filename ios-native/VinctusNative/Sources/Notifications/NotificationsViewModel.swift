@@ -137,7 +137,10 @@ final class NotificationsViewModel: ObservableObject {
       next = page.cursor
       hasMore = page.hasMore && page.cursor != nil
       attempts += 1
-    } while collected.isEmpty && hasMore && attempts <= Self.maxBlockedSkipPages
+    } while hasMore && !Task.isCancelled && (
+      (collected.isEmpty && attempts <= Self.maxBlockedSkipPages)
+        || (start != nil && filter != .all && !collected.contains(where: filter.matches))
+    )
     return (collected, next, hasMore)
   }
 

@@ -79,7 +79,7 @@ struct ArenaUsage {
 }
 
 protocol AIRepo {
-  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> [AIChatMessage]
+  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> AIChatMessage
   func fetchArenaPersonas() async throws -> [ArenaPersona]
   func fetchArenaUsage() async throws -> ArenaUsage
   func createDebate(topic: String, personaA: String, personaB: String) async throws -> ArenaDebateResult
@@ -123,7 +123,7 @@ final class FirebaseAIRepo: AIRepo {
     self.session = session
   }
 
-  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> [AIChatMessage] {
+  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> AIChatMessage {
     guard FirebaseApp.app() != nil else { throw AIRepoError.firebaseNotConfigured }
     guard let user = Auth.auth().currentUser else { throw AIRepoError.userNotAuthenticated }
     let token = try await user.getIDToken()
@@ -232,7 +232,7 @@ final class FirebaseAIRepo: AIRepo {
   }
 
   /// Decodes `/api/chat` responses and attaches optional group creation actions to the assistant reply.
-  static func decodeChatResponse(from data: Data, status: Int) throws -> [AIChatMessage] {
+  static func decodeChatResponse(from data: Data, status: Int) throws -> AIChatMessage {
     let payload = try? JSONDecoder().decode(ChatResponseBody.self, from: data)
     let actionGroupID: String? = {
       guard payload?.action?.type == "createGroup",
@@ -244,22 +244,12 @@ final class FirebaseAIRepo: AIRepo {
       return rawID
     }()
 
-    func attachAction(to messages: [AIChatMessage]) -> [AIChatMessage] {
-      guard let actionGroupID, let lastIndex = messages.lastIndex(where: { !$0.isUser }) else {
-        return messages
-      }
-      var updated = messages
-      let last = updated[lastIndex]
-      updated[lastIndex] = AIChatMessage(role: last.role, parts: last.parts, groupID: actionGroupID)
-      return updated
+    if let text = payload?.response, !text.isEmpty {
+      return AIChatMessage(role: "model", parts: [.init(text: text)], groupID: actionGroupID)
     }
-
-    if (200..<300).contains(status), let history = payload?.history {
-      return attachAction(to: history)
-    }
-    if let history = payload?.history, payload?.response != nil {
-      // The API answers some failures with a reply the user should see (e.g. an action that failed).
-      return attachAction(to: history)
+    // Older servers can return only history.
+    if (200..<300).contains(status), let last = payload?.history?.last, !last.isUser {
+      return AIChatMessage(role: last.role, parts: last.parts, groupID: actionGroupID)
     }
     throw AIRepoError.server(Self.chatErrorMessage(status: status, serverMessage: payload?.error))
   }
