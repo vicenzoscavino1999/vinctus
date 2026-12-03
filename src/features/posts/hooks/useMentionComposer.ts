@@ -28,15 +28,20 @@ export function useMentionComposer({
   setText,
   editor,
   selfUid,
+  savedPicks,
+  onPick,
 }: {
   text: string;
   setText: (value: string) => void;
   editor: RefObject<HTMLTextAreaElement | null>;
   selfUid?: string | null;
+  savedPicks?: MentionPick[];
+  onPick?: (text: string, picks: MentionPick[]) => void;
 }) {
   const listId = useId();
   const [caret, setCaret] = useState<number | null>(null);
-  const [picks, setPicks] = useState<MentionPick[]>([]);
+  const [localPicks, setPicks] = useState<MentionPick[]>([]);
+  const picks = savedPicks ?? localPicks;
   const [found, setFound] = useState<{ query: string; people: MentionCandidate[] } | null>(null);
   const [highlighted, setHighlighted] = useState(0);
   /** Escape closes the list for the "@" it was open for. */
@@ -81,12 +86,15 @@ export function useMentionComposer({
     if (!active) return;
     const name = person.displayName?.trim() || 'Usuario';
     const next = insertMention(text, active, name);
-    setText(next.text);
-    setPicks((previous) =>
-      previous.some((item) => item.uid === person.uid)
-        ? previous
-        : [...previous, { uid: person.uid, name }],
-    );
+    const nextPicks = [
+      ...picks.filter((item) => item.uid !== person.uid && item.name !== name),
+      { uid: person.uid, name },
+    ];
+    if (onPick) onPick(next.text, nextPicks);
+    else {
+      setText(next.text);
+      setPicks(nextPicks);
+    }
     setCaret(next.caret);
     window.requestAnimationFrame(() => {
       const element = editor.current;

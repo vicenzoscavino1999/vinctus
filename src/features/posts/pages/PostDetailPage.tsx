@@ -356,6 +356,7 @@ const PostDetailSession = () => {
         <PostComments
           postId={post.postId || post.id}
           commentCount={commentCount}
+          targetCommentId={new URLSearchParams(location.search).get('comment')}
           composerRequest={composerRequest}
           onCommentAdded={() => {
             setCommentCount((prev) => prev + 1);

@@ -84,6 +84,7 @@ struct CreatePostView: View {
               .accessibilityLabel("Texto de la publicación")
           }
           MentionSuggestionsList(model: mentions) { user in
+            mentions.restorePicks(vm.mentionPicks)
             vm.draftText = mentions.pick(user, in: vm.draftText)
             vm.mentionPicks = mentions.picks
           }

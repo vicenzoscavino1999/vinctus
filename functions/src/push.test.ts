@@ -90,6 +90,9 @@ describe('push alerts', () => {
       link: '/post/p1',
       tag: 'post:p1',
     });
+    expect(activityAlert({ ...like, type: 'mention', commentId: 'c1' })?.link).toBe(
+      '/post/p1?comment=c1',
+    );
     expect(activityAlert({ ...like, type: 'mention', commentId: 'c1' })?.body).toBe(
       'Beto te mencionó en un comentario',
     );

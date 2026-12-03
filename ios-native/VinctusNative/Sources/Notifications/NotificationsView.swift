@@ -11,6 +11,7 @@ struct NotificationsView: View {
   @State private var tab: Tab = .activity
   @State private var requestFilter: IncomingRequest.Kind?
   @State private var openedUserID: String?
+  @State private var targetCommentID: String?
   @State private var openedPost: FeedItem?
   private struct CollaborationChat: Hashable {
     let id: String
@@ -86,7 +87,7 @@ struct NotificationsView: View {
         conversationID: chat.id, title: chat.name, otherUserID: chat.uid)
     }
     .navigationDestination(item: $openedPost) { item in
-      PostDetailView(item: item, profileRepo: AppRepos.profile(), commentsRepo: AppRepos.postComments())
+      PostDetailView(item: item, profileRepo: AppRepos.profile(), commentsRepo: AppRepos.postComments(), targetCommentID: targetCommentID)
     }
     .task(id: blockedUsers.hasLoaded ? blockedUsers.blockedUserIDs : nil) {
       vm.reset()
@@ -309,6 +310,7 @@ struct NotificationsView: View {
       let item = await vm.post(id: postID)
       openingPostID = nil
       if let item {
+        targetCommentID = latest.commentID
         openedPost = item
       } else {
         vm.message = "Esta publicación ya no está disponible."

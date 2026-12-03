@@ -4,8 +4,13 @@ import Foundation
 struct PostDraftScope: Codable, Equatable, Sendable {
   let uid: String
   let groupID: String?
+  var conversationID: String? = nil
+  func validateFile(type: String, size: Int) throws {
+    if conversationID != nil { try ChatPendingAttachment.validate(contentType: type, size: size) }
+    else { try PostFiles.validate(contentType: type, size: size) }
+  }
   var directoryName: String {
-    let parts = [uid, groupID == nil ? "0" : "1", groupID ?? ""]
+    let parts = conversationID.map { [uid, "chat", $0] } ?? [uid, groupID == nil ? "0" : "1", groupID ?? ""]
     let data = Data(parts.map { "\($0.utf8.count):\($0)" }.joined().utf8)
     return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }
@@ -16,6 +21,7 @@ struct NativePostDraftIdentity: Codable, Equatable, Sendable {
   let text: String
   let fileIDs: [String]
   let youtubeID: String?
+  var mentions: [String]? = nil
 }
 
 struct PostDraftSnapshot: Sendable {
@@ -23,6 +29,8 @@ struct PostDraftSnapshot: Sendable {
   var text = ""
   var youtubeURL = ""
   var files: [ChatPendingAttachment] = []
+  var mentionPicks: [Mentions.Pick] = []
+  var chatRetryID: String?
   var pendingPostID: String?
   var pendingIdentity: NativePostDraftIdentity?
   var isEmpty: Bool { title.isEmpty && text.isEmpty && youtubeURL.isEmpty && files.isEmpty && pendingPostID == nil }
@@ -59,6 +67,8 @@ actor PostDraftStore {
     let text: String
     let youtubeURL: String
     let files: [StoredFile]
+    let mentionPicks: [Mentions.Pick]?
+    let chatRetryID: String?
     let pendingPostID: String?
     let pendingIdentity: NativePostDraftIdentity?
   }
@@ -108,10 +118,16 @@ actor PostDraftStore {
       guard FileManager.default.fileExists(atPath: url.path), let kind = ChatMediaKind(rawValue: stored.kind),
         let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber,
         size.intValue == stored.size else { throw PostDraftStoreError.missingFile }
-      try PostFiles.validate(contentType: stored.type, size: stored.size)
-      return ChatPendingAttachment(fileURL: url, fileName: stored.name, contentType: stored.type, size: stored.size, kind: kind, id: stored.id)
+      try scope.validateFile(type: stored.type, size: stored.size)
+      var source = url
+      if scope.conversationID != nil {
+        // Sending clears the saved draft. The upload keeps its own copy for retries.
+        source = ChatPendingAttachment.temporaryURL(extension: (stored.name as NSString).pathExtension)
+        try FileManager.default.copyItem(at: url, to: source)
+      }
+      return ChatPendingAttachment(fileURL: source, fileName: stored.name, contentType: stored.type, size: stored.size, kind: kind, id: stored.id)
     }
-    return Loaded(revision: value.revision, snapshot: PostDraftSnapshot(title: data.title, text: data.text, youtubeURL: data.youtubeURL, files: files, pendingPostID: data.pendingPostID, pendingIdentity: data.pendingIdentity))
+    return Loaded(revision: value.revision, snapshot: PostDraftSnapshot(title: data.title, text: data.text, youtubeURL: data.youtubeURL, files: files, mentionPicks: data.mentionPicks ?? [], chatRetryID: data.chatRetryID, pendingPostID: data.pendingPostID, pendingIdentity: data.pendingIdentity))
   }
 
   func save(_ snapshot: PostDraftSnapshot?, scope: PostDraftScope, expectedRevision: String?) throws -> String {
@@ -125,7 +141,7 @@ actor PostDraftStore {
         guard snapshot.files.count <= 10, Set(snapshot.files.map(\.id)).count == snapshot.files.count else { throw PostDraftStoreError.invalidDraft }
         let oldFiles = previous?.payload?.files ?? []
         let stored = try snapshot.files.map { file -> StoredFile in
-          try PostFiles.validate(contentType: file.contentType, size: file.size)
+          try scope.validateFile(type: file.contentType, size: file.size)
           if let old = oldFiles.first(where: { $0.id == file.id && $0.size == file.size && $0.type == file.contentType && $0.name == file.fileName }),
             FileManager.default.fileExists(atPath: try fileURL(old, folder: folder).path) { return old }
           let entry = StoredFile(id: file.id, storageName: UUID().uuidString, name: file.fileName, type: file.contentType, size: file.size, kind: file.kind.rawValue)
@@ -136,7 +152,7 @@ actor PostDraftStore {
           try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: destination.path)
           return entry
         }
-        payload = Payload(title: snapshot.title, text: snapshot.text, youtubeURL: snapshot.youtubeURL, files: stored, pendingPostID: snapshot.pendingPostID, pendingIdentity: snapshot.pendingIdentity)
+        payload = Payload(title: snapshot.title, text: snapshot.text, youtubeURL: snapshot.youtubeURL, files: stored, mentionPicks: snapshot.mentionPicks, chatRetryID: snapshot.chatRetryID, pendingPostID: snapshot.pendingPostID, pendingIdentity: snapshot.pendingIdentity)
       }
       // Keep a tombstone revision after success/discard: a stale window cannot
       // recreate the cleared operation or remove a newer draft.
@@ -166,8 +182,8 @@ final class PostDraftSession {
   private var generation = 0
   private var latest: PostDraftSnapshot?
   var onState: ((Bool, String?) -> Void)?
-  init(uid: String, groupID: String?, store: PostDraftStore = .shared) {
-    self.scope = PostDraftScope(uid: uid, groupID: groupID); self.store = store
+  init(uid: String, groupID: String?, conversationID: String? = nil, store: PostDraftStore = .shared) {
+    self.scope = PostDraftScope(uid: uid, groupID: groupID, conversationID: conversationID); self.store = store
   }
   func load() async throws -> PostDraftSnapshot? {
     let value = try await store.load(scope)

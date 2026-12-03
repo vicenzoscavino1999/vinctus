@@ -195,6 +195,8 @@ final class PostIntegrationTests: EmulatorTestCase {
     var page = try await repo.fetchComments(postID: postID, limit: 20)
     XCTAssertFalse(page.isFromCache)
     XCTAssertEqual(page.items.map(\.id), Array(ids.reversed().prefix(20)))
+    let mentioned = try await repo.fetchComment(postID: postID, commentID: "c000")
+    XCTAssertEqual(mentioned?.text, "c000")
     let cursor = try XCTUnwrap(page.nextCursor)
     let cursorCommentID = try XCTUnwrap(page.items.last?.id)
     // The batch gives every comment exactly the same timestamp, so ID is essential.

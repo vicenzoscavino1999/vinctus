@@ -86,7 +86,7 @@ export class WebSpeechProvider implements VoiceProvider {
       this.synthesis = window.speechSynthesis;
     }
 
-    this.supported = !!(this.recognition && this.synthesis);
+    this.supported = !!(this.recognition || this.synthesis);
 
     if (!this.supported) {
       this.setState('unsupported');
@@ -278,6 +278,13 @@ export class WebSpeechProvider implements VoiceProvider {
 
   getState(): VoiceState {
     return this.state;
+  }
+
+  canListen() {
+    return !!this.recognition;
+  }
+  canSpeak() {
+    return !!this.synthesis;
   }
 
   isSupported(): boolean {

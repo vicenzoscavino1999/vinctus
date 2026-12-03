@@ -15,6 +15,8 @@ interface UseVoiceReturn {
   isListening: boolean;
   isSpeaking: boolean;
   isSupported: boolean;
+  canListen: boolean;
+  canSpeak: boolean;
 
   // Interim text (while speaking)
   interimText: string;
@@ -36,7 +38,7 @@ export function useVoice(options: UseVoiceOptions = {}): UseVoiceReturn {
   const [state, setState] = useState<VoiceState>('idle');
   const [interimText, setInterimText] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [isSupported, setIsSupported] = useState(true);
+  const [capabilities, setCapabilities] = useState({ canListen: false, canSpeak: false });
 
   const providerRef = useRef<WebSpeechProvider | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -86,7 +88,7 @@ export function useVoice(options: UseVoiceOptions = {}): UseVoiceReturn {
     );
 
     providerRef.current = provider;
-    setIsSupported(provider.isSupported());
+    setCapabilities({ canListen: provider.canListen(), canSpeak: provider.canSpeak() });
 
     // Cleanup on unmount
     return () => {
@@ -125,7 +127,8 @@ export function useVoice(options: UseVoiceOptions = {}): UseVoiceReturn {
     state,
     isListening: state === 'listening',
     isSpeaking: state === 'speaking',
-    isSupported,
+    ...capabilities,
+    isSupported: capabilities.canListen || capabilities.canSpeak,
     interimText,
     startListening,
     stopListening,

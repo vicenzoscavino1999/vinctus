@@ -226,7 +226,8 @@ export async function getUpcomingEvents(
   ]);
   const events = new Map(upcoming.map((event) => [event.id, event]));
   for (const event of mapSnap(own)) {
-    if (event.startAt && event.startAt >= now.toDate()) events.set(event.id, event);
+    if (event.startAt && (event.endAt ?? event.startAt) >= now.toDate())
+      events.set(event.id, event);
   }
   const ids = bookings.docs.flatMap((booking) => {
     const ref = booking.ref.parent.parent;
@@ -249,7 +250,8 @@ export async function getUpcomingEvents(
     }),
   );
   for (const event of reserved) {
-    if (event?.startAt && event.startAt >= now.toDate()) events.set(event.id, event);
+    if (event?.startAt && (event.endAt ?? event.startAt) >= now.toDate())
+      events.set(event.id, event);
   }
   return [...events.values()].sort((a, b) => a.startAt!.getTime() - b.startAt!.getTime());
 }

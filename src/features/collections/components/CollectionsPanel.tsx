@@ -70,29 +70,34 @@ const CollectionsSession = ({ userId, showIntro }: { userId: string; showIntro: 
     }
   }, [userId]);
 
+  const searching = !!searchQuery.trim();
   const loadRecents = useCallback(async () => {
     const seq = ++recentsSeqRef.current;
     try {
       setRecentsError(null);
       setLoadingRecents(true);
-      const data = await getRecentCollectionItems(userId, 6);
+      const data = await getRecentCollectionItems(userId, searching ? 'all' : 6);
       if (!isMountedRef.current || recentsSeqRef.current !== seq) return;
       setRecents(data);
     } catch (error) {
       console.error('Error loading recents:', error);
       if (!isMountedRef.current || recentsSeqRef.current !== seq) return;
-      setRecentsError('No se pudieron cargar recientes.');
+      setRecentsError(
+        searching ? 'No se pudo completar la búsqueda.' : 'No se pudieron cargar recientes.',
+      );
     } finally {
       if (isMountedRef.current && recentsSeqRef.current === seq) {
         setLoadingRecents(false);
       }
     }
-  }, [userId]);
+  }, [userId, searching]);
 
   useEffect(() => {
     void loadCollections();
+  }, [loadCollections]);
+  useEffect(() => {
     void loadRecents();
-  }, [loadCollections, loadRecents]);
+  }, [loadRecents]);
 
   useEffect(() => {
     if (!selectedRecent) return;
@@ -267,7 +272,7 @@ const CollectionsSession = ({ userId, showIntro }: { userId: string; showIntro: 
 
       <section>
         <h2 className="mb-3 text-sm font-semibold text-white">
-          Recientes
+          {searching ? 'Elementos encontrados' : 'Recientes'}
           {searchQuery && (
             <span className="ml-1.5 font-normal text-neutral-500">({filteredRecents.length})</span>
           )}
@@ -291,7 +296,7 @@ const CollectionsSession = ({ userId, showIntro }: { userId: string; showIntro: 
           </div>
         ) : filteredRecents.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-white/[0.08] py-8 text-center text-sm text-neutral-500">
-            No se encontraron elementos recientes
+            {searching ? 'No se encontraron elementos' : 'No se encontraron elementos recientes'}
           </p>
         ) : (
           <div className="space-y-2.5">

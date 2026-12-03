@@ -5,6 +5,13 @@ import XCTest
 final class MentionsTests: XCTestCase {
   private let nbsp = Mentions.joiner
 
+  func testEditedMentionMustStillBeAWholeName() {
+    let bruno = Mentions.Pick(uid: "bruno", name: "Bruno")
+    XCTAssertEqual(Mentions.mentionedUIDs(in: "@Brunotti", picks: [bruno], authorUID: nil), [])
+    XCTAssertEqual(Mentions.mentionedUIDs(in: "mail@Bruno", picks: [bruno], authorUID: nil), [])
+    XCTAssertEqual(Mentions.mentionedUIDs(in: "Gracias, @Bruno!", picks: [bruno], authorUID: nil), ["bruno"])
+  }
+
   func testFindsTheMentionBeingTypedAtTheEnd() {
     XCTAssertEqual(Mentions.trailingQuery(in: "Hola @an"), "an")
     XCTAssertEqual(Mentions.trailingQuery(in: "@"), "")

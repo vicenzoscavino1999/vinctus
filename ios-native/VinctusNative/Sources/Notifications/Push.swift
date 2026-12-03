@@ -11,7 +11,7 @@ import UserNotifications
 /// Where a tapped alert leads, from its `link` (the same paths as the web).
 enum PushDestination: Equatable {
   case conversation(String)
-  case post(String)
+  case post(String, commentID: String? = nil)
   case profile(String)
 
   /// Only paths inside the app: "/post/abc", "/user/abc", "/messages?conversation=abc".
@@ -27,7 +27,7 @@ enum PushDestination: Equatable {
       else { return nil }
       self = .conversation(id)
     case ("post", 2):
-      self = .post(parts[1])
+      self = .post(parts[1], commentID: components.queryItems?.first(where: { $0.name == "comment" })?.value)
     case ("user", 2):
       self = .profile(parts[1])
     default:

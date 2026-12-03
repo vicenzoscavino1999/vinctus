@@ -47,6 +47,7 @@ struct CollectionsView: View {
         .accessibilityLabel("Nueva colección")
       }
     }
+    .task(id: vm.isSearching) { await vm.loadSearchItems() }
     .task(id: authVM.currentUserID) {
       guard authVM.currentUserID != nil else {
         vm.reset()
@@ -175,11 +176,16 @@ struct CollectionsView: View {
 
   private var recentsSection: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("Recientes")
+      Text(vm.isSearching ? "Elementos encontrados" : "Recientes")
         .font(.headline)
         .foregroundStyle(VinctusTokens.Color.textPrimary)
-      if vm.visibleRecents.isEmpty {
-        CollectionsEmptyNote(text: "No se encontraron elementos recientes.")
+      if vm.isSearching, let error = vm.searchError {
+        Text(error)
+        Button("Reintentar") { Task { await vm.loadSearchItems() } }
+      } else if vm.isSearching && vm.allItems == nil {
+        ProgressView()
+      } else if vm.visibleRecents.isEmpty {
+        CollectionsEmptyNote(text: vm.isSearching ? "No se encontraron elementos." : "No se encontraron elementos recientes.")
       } else {
         VStack(spacing: 10) {
           ForEach(vm.visibleRecents) { recent in

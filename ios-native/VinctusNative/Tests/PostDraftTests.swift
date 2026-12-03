@@ -29,6 +29,29 @@ final class PostDraftTests: XCTestCase {
     return ChatPendingAttachment(fileURL: url, fileName: "Notas.pdf", contentType: "application/pdf", size: data.count, kind: .document)
   }
 
+  func testChatDraftSurvivesReloadAndKeepsItsAttachmentWhileSending() async throws {
+    let root = root(); defer { try? FileManager.default.removeItem(at: root) }
+    let store = PostDraftStore(root: root)
+    let scope = PostDraftScope(uid: "ana", groupID: nil, conversationID: "dm_ana_luz")
+    let attachment = try file()
+    let revision = try await store.save(PostDraftSnapshot(text: "Para Luz", files: [attachment]), scope: scope, expectedRevision: nil)
+    let loaded = try await store.load(scope).snapshot
+    XCTAssertEqual(loaded?.text, "Para Luz")
+    let recovered = try XCTUnwrap(loaded?.files.first)
+    _ = try await store.save(nil, scope: scope, expectedRevision: revision)
+    XCTAssertEqual(try Data(contentsOf: recovered.fileURL), Data("%PDF-1.4".utf8))
+  }
+
+  func testRestoresThePeopleMentionedInAnUnsubmittedDraft() async throws {
+    let root = root(); defer { try? FileManager.default.removeItem(at: root) }
+    let store = PostDraftStore(root: root)
+    let scope = PostDraftScope(uid: "ana", groupID: nil)
+    let picks = [Mentions.Pick(uid: "bruno", name: "Bruno")]
+    _ = try await store.save(PostDraftSnapshot(text: "@Bruno", mentionPicks: picks), scope: scope, expectedRevision: nil)
+    let loaded = try await store.load(scope).snapshot
+    XCTAssertEqual(loaded?.mentionPicks, picks)
+  }
+
   func testRestoresRawTextAndPrivateFileCopiesAfterOriginalDisappears() async throws {
     let root = root(); defer { try? FileManager.default.removeItem(at: root) }
     let store = PostDraftStore(root: root)

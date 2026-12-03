@@ -1,8 +1,8 @@
-import { useEffect, useRef, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/auth';
-import type { PostCommentRead } from '@/features/posts/api';
+import { getPostComment, type PostCommentRead } from '@/features/posts/api';
 import { usePostComments } from '@/features/posts/hooks/usePostComments';
 import { useMentionComposer } from '@/features/posts/hooks/useMentionComposer';
 import { MentionSuggestions, MentionText } from '@/features/posts/components/MentionSuggestions';
@@ -17,6 +17,7 @@ type Props = {
   onReportComment: (comment: PostCommentRead) => void;
   /** In a sheet the list scrolls and the composer stays at the bottom. */
   layout?: 'page' | 'sheet';
+  targetCommentId?: string | null;
   /** Opens the composer when it mounts (the comment button of the post). */
   composerRequest?: number;
 };
@@ -90,6 +91,7 @@ export default function PostComments({
   onReportComment,
   layout = 'page',
   composerRequest = 0,
+  targetCommentId,
 }: Props) {
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -115,6 +117,29 @@ export default function PostComments({
     editor,
     selfUid: user?.uid,
   });
+  const [located, setLocated] = useState<{ key: string; row: PostCommentRead | null }>();
+  const targetKey = JSON.stringify([postId, targetCommentId]);
+  const target = located?.key === targetKey ? located.row : null;
+  const targetError = located?.key === targetKey && !located.row;
+  const [targetAttempt, setTargetAttempt] = useState(0);
+  const targetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let active = true;
+    if (targetCommentId)
+      void getPostComment(postId, targetCommentId)
+        .then((row) => {
+          if (active) setLocated({ key: targetKey, row });
+        })
+        .catch(() => {
+          if (active) setLocated({ key: targetKey, row: null });
+        });
+    return () => {
+      active = false;
+    };
+  }, [postId, targetCommentId, targetAttempt, targetKey]);
+  useEffect(() => {
+    if (target || targetError) targetRef.current?.scrollIntoView({ block: 'center' });
+  }, [target, targetError]);
   const total = commentTotal ?? comments.length;
 
   useEffect(() => {
@@ -166,13 +191,15 @@ export default function PostComments({
         <p className="py-6 text-center text-sm text-neutral-500">No hay comentarios aun.</p>
       ) : (
         <ul className="divide-y divide-white/[0.04]">
-          {comments.map((comment) => (
-            <CommentRow
-              key={comment.id}
-              comment={comment}
-              onReport={() => onReportComment(comment)}
-            />
-          ))}
+          {comments
+            .filter((comment) => comment.id !== target?.id)
+            .map((comment) => (
+              <CommentRow
+                key={comment.id}
+                comment={comment}
+                onReport={() => onReportComment(comment)}
+              />
+            ))}
         </ul>
       )}
       {hasMore && (
@@ -277,6 +304,27 @@ export default function PostComments({
       >
         Comentarios ({total})
       </h2>
+      {targetCommentId && (
+        <div ref={targetRef} className="scroll-mt-24 rounded-xl bg-white/5 px-3" aria-live="polite">
+          {target ? (
+            <>
+              <p className="pt-2 text-xs text-neutral-400">Comentario de la notificación</p>
+              <ul>
+                <CommentRow comment={target} onReport={() => onReportComment(target)} />
+              </ul>
+            </>
+          ) : targetError ? (
+            <p>
+              No se pudo abrir este comentario.{' '}
+              <button type="button" onClick={() => setTargetAttempt((n) => n + 1)}>
+                Reintentar
+              </button>
+            </p>
+          ) : (
+            <p>Cargando comentario…</p>
+          )}
+        </div>
+      )}
       {isSheet ? (
         <>
           {list}

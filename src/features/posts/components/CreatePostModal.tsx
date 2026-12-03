@@ -51,6 +51,8 @@ const CreatePostSession = ({
     setTitle,
     text,
     setText,
+    mentionPicks,
+    setMention,
     youtubeUrl,
     setYoutubeUrl,
     youtubeMeta,
@@ -93,7 +95,14 @@ const CreatePostSession = ({
     redirectTo,
     onCreated,
   });
-  const mentions = useMentionComposer({ text, setText, editor, selfUid: user?.uid });
+  const mentions = useMentionComposer({
+    text,
+    setText,
+    editor,
+    selfUid: user?.uid,
+    savedPicks: mentionPicks,
+    onPick: setMention,
+  });
 
   if (!isOpen) return null;
 

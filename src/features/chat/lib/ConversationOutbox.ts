@@ -1,3 +1,4 @@
+import { openDB, type IDBPDatabase } from 'idb';
 import {
   sendMessage,
   uploadMessageAttachment,
@@ -34,8 +35,61 @@ const keyFor = (uid: string, conversationId: string) => JSON.stringify([uid, con
 /** Drafts and retry IDs belong to a specific account and conversation, including during awaits. */
 export class ConversationOutbox {
   private sessions = new Map<string, Session>();
+  private database?: Promise<IDBPDatabase>;
+  private restores = new Map<string, Promise<void>>();
   private listeners = new Set<() => void>();
   constructor(private deps = { send: sendMessage, upload: uploadMessageAttachment }) {}
+  private db() {
+    return (this.database ??= openDB('vinctus-chat-drafts-v1', 1, {
+      upgrade(db) {
+        db.createObjectStore('drafts');
+      },
+    }).catch((error) => {
+      this.database = undefined;
+      throw error;
+    }));
+  }
+  restore(uid: string, id: string) {
+    const key = keyFor(uid, id);
+    const existing = this.restores.get(key);
+    if (existing) return existing;
+    const task = (async () => {
+      try {
+        const db = await this.db();
+        const tx = db.transaction('drafts');
+        const [draft, files, failed] = await Promise.all([
+          tx.store.get([key, 'draft']),
+          tx.store.get([key, 'files']),
+          tx.store.getAll(IDBKeyRange.bound([key, 'message'], [key, 'message', []])),
+        ]);
+        this.patch(uid, id, { draft: draft ?? '', files: files ?? [], failed: failed ?? [] });
+      } catch {
+        this.patch(uid, id, { error: 'El guardado local no está disponible en este navegador.' });
+      }
+    })();
+    this.restores.set(key, task);
+    return task;
+  }
+  private async persist(
+    uid: string,
+    id: string,
+    changes: Partial<Pick<Session, 'draft' | 'files'>>,
+    message?: OutboxMessage | string,
+  ) {
+    const key = keyFor(uid, id);
+    if (!this.restores.has(key)) return;
+    try {
+      const tx = (await this.db()).transaction('drafts', 'readwrite');
+      const writes = Object.entries(changes).map(([field, value]) =>
+        value.length ? tx.store.put(value, [key, field]) : tx.store.delete([key, field]),
+      );
+      if (typeof message === 'string') writes.push(tx.store.delete([key, 'message', message]));
+      else if (message) writes.push(tx.store.put(message, [key, 'message', message.id]));
+      await Promise.all([...writes, tx.done]);
+    } catch {
+      this.patch(uid, id, { error: 'No se pudo guardar el borrador en este dispositivo.' });
+    }
+  }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => {
@@ -50,26 +104,29 @@ export class ConversationOutbox {
   }
   draft(uid: string, id: string, draft: string) {
     this.patch(uid, id, { draft });
+    void this.persist(uid, id, { draft });
   }
   add(uid: string, id: string, files: File[]) {
     const state = this.snapshot(uid, id);
     if (state.files.length + files.length > 10)
       throw new Error('Puedes adjuntar hasta 10 archivos por mensaje.');
     files.forEach(validateChatFile);
+    const next = [...state.files, ...files.map((file) => ({ id: crypto.randomUUID(), file }))];
+    void this.persist(uid, id, { files: next });
     this.patch(uid, id, {
-      files: [...state.files, ...files.map((file) => ({ id: crypto.randomUUID(), file }))],
+      files: next,
       error: null,
     });
   }
   remove(uid: string, id: string, fileId: string) {
-    this.patch(uid, id, {
-      files: this.snapshot(uid, id).files.filter((file) => file.id !== fileId),
-    });
+    const files = this.snapshot(uid, id).files.filter((file) => file.id !== fileId);
+    this.patch(uid, id, { files });
+    void this.persist(uid, id, { files });
   }
   discard(uid: string, id: string, messageId: string) {
-    this.patch(uid, id, {
-      failed: this.snapshot(uid, id).failed.filter((message) => message.id !== messageId),
-    });
+    const failed = this.snapshot(uid, id).failed.filter((message) => message.id !== messageId);
+    this.patch(uid, id, { failed });
+    void this.persist(uid, id, {}, messageId);
   }
   async send(
     uid: string,
@@ -98,6 +155,7 @@ export class ConversationOutbox {
       error: null,
       ...(retry ? {} : { draft: '', files: [] }),
     });
+    if (!retry) await this.persist(uid, id, { draft: '', files: [] }, message);
     try {
       const total = Math.max(
         1,
@@ -131,14 +189,18 @@ export class ConversationOutbox {
         message.files.map((file) => message.uploaded.get(file.id)!),
         message.id,
       );
+      const failed = this.snapshot(uid, id).failed.filter((item) => item.id !== message.id);
+      void this.persist(uid, id, {}, message.id);
       this.patch(uid, id, {
-        failed: this.snapshot(uid, id).failed.filter((item) => item.id !== message.id),
+        failed,
         progress: 1,
       });
     } catch (error) {
       const current = this.snapshot(uid, id);
+      const failed = retry ? current.failed : [...current.failed, message];
+      void this.persist(uid, id, {}, message);
       this.patch(uid, id, {
-        failed: retry ? current.failed : [...current.failed, message],
+        failed,
         error: error instanceof Error ? error.message : 'No se pudo enviar el mensaje.',
       });
     } finally {

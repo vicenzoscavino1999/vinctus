@@ -23,12 +23,17 @@ struct PostCommentsPage {
 }
 
 protocol PostCommentsRepo {
+  func fetchComment(postID: String, commentID: String) async throws -> PostComment?
   func fetchComments(postID: String, limit: Int, after cursor: PostCommentsCursor?) async throws -> PostCommentsPage
   /// `mentions`: people picked with "@" (uids); a Cloud Function lets them know.
   func addComment(postID: String, text: String, commentID: String, mentions: [String]) async throws
 }
 
 extension PostCommentsRepo {
+  func fetchComment(postID: String, commentID: String) async throws -> PostComment? {
+    let page = try await fetchComments(postID: postID, limit: 50, after: nil)
+    return page.items.first { $0.id == commentID }
+  }
   func fetchComments(postID: String, limit: Int) async throws -> PostCommentsPage {
     try await fetchComments(postID: postID, limit: limit, after: nil)
   }
@@ -84,6 +89,21 @@ final class FirebasePostCommentsRepo: PostCommentsRepo {
     self.auth = auth
   }
 
+  private static func comment(id: String, data: [String: Any]) -> PostComment {
+    let snapshot = data["authorSnapshot"] as? [String: Any]
+    return PostComment(id: id, authorID: FirestoreValue.string(data["authorId"]),
+      authorName: FirestoreValue.string(snapshot?["displayName"]) ?? "Usuario",
+      text: data["text"] as? String ?? "", createdAt: FirestoreValue.date(data["createdAt"]))
+  }
+
+  func fetchComment(postID: String, commentID: String) async throws -> PostComment? {
+    guard FirebaseApp.app() != nil else { throw PostCommentsRepoError.firebaseNotConfigured }
+    guard !commentID.isEmpty, !commentID.contains("/") else { throw PostCommentsRepoError.invalidCommentID }
+    let doc = try await (db ?? Firestore.firestore()).collection(FirestoreCollections.posts)
+      .document(postID).collection(FirestoreSubcollections.comments).document(commentID).getDocument(source: .server)
+    return doc.data().map { Self.comment(id: doc.documentID, data: $0) }
+  }
+
   func fetchComments(postID: String, limit: Int, after cursor: PostCommentsCursor?) async throws -> PostCommentsPage {
     guard FirebaseApp.app() != nil else { throw PostCommentsRepoError.firebaseNotConfigured }
 
@@ -91,15 +111,7 @@ final class FirebasePostCommentsRepo: PostCommentsRepo {
     guard !normalizedPostID.isEmpty else { throw PostCommentsRepoError.invalidPostID }
 
     let result = try await PostReadClient.read(view: "comments", id: normalizedPostID, limit: max(1, min(50, limit)), cursor: cursor?.token)
-    let items = result.items.map { row -> PostComment in
-      let data = row.fields
-      let snapshot = data["authorSnapshot"] as? [String: Any]
-      return PostComment(
-        id: row.id, authorID: FirestoreValue.string(data["authorId"]),
-        authorName: FirestoreValue.string(snapshot?["displayName"]) ?? "Usuario",
-        text: data["text"] as? String ?? "", createdAt: FirestoreValue.date(data["createdAt"])
-      )
-    }
+    let items = result.items.map { Self.comment(id: $0.id, data: $0.fields) }
     return PostCommentsPage(items: items, isFromCache: false,
       nextCursor: result.cursor.map { PostCommentsCursor(token: $0) }, hasMore: result.hasMore)
   }

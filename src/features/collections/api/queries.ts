@@ -71,12 +71,15 @@ export const getCollectionItems = async (
 
 export const getRecentCollectionItems = async (
   uid: string,
-  limitCount: number = 50,
+  limitCount: number | 'all' = 50,
 ): Promise<CollectionItemRead[]> => {
   const safeUid = validate(uidSchema, uid, { field: 'uid' });
-  const safeLimitCount = validate(collectionPageLimitSchema, safeLimit(limitCount, 50), {
-    field: 'limitCount',
-  });
+  const safeLimitCount =
+    limitCount === 'all'
+      ? limitCount
+      : validate(collectionPageLimitSchema, safeLimit(limitCount, 50), {
+          field: 'limitCount',
+        });
   return runRead('collections.getRecentCollectionItems', () =>
     getRecentCollectionItemsRaw(safeUid, safeLimitCount),
   );

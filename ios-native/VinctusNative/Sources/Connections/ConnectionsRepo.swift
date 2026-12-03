@@ -123,6 +123,7 @@ struct Encounter: Identifiable, Hashable {
   let title: String
   let description: String?
   let startAt: Date?
+  var endAt: Date? = nil
   let city: String?
   let venue: String?
   let capacity: Int?
@@ -271,7 +272,15 @@ final class FirebaseConnectionsRepo: ConnectionsRepo {
       .order(by: "createdAt", descending: true)
       .limit(to: max(1, min(50, limit)))
       .getDocuments()
-    return snapshot.documents.compactMap { Self.collaboration(id: $0.documentID, data: $0.data()) }
+    var items = snapshot.documents.compactMap { Self.collaboration(id: $0.documentID, data: $0.data()) }
+    if let uid = Auth.auth().currentUser?.uid {
+      let own = try await db().collection(FirestoreCollections.collaborations)
+        .whereField("authorId", isEqualTo: uid).getDocuments()
+      let listed = Set(items.map(\.id))
+      items += own.documents.filter { !listed.contains($0.documentID) }
+        .compactMap { Self.collaboration(id: $0.documentID, data: $0.data()) }
+    }
+    return items.sorted { $0.createdAt > $1.createdAt }
   }
 
   static func collaboration(id: String, data: [String: Any]) -> Collaboration? {
@@ -431,7 +440,7 @@ final class FirebaseConnectionsRepo: ConnectionsRepo {
       var known = Set(result.map(\.id))
       for document in own.documents {
         let item = Self.encounter(id: document.documentID, data: document.data())
-        if (item.startAt ?? .distantPast) >= Date(), known.insert(item.id).inserted { result.append(item) }
+        if (item.endAt ?? item.startAt ?? .distantPast) >= Date(), known.insert(item.id).inserted { result.append(item) }
       }
       let bookings = try await db.collectionGroup(FirestoreSubcollections.attendees)
         .whereField("uid", isEqualTo: uid).getDocuments()
@@ -443,7 +452,7 @@ final class FirebaseConnectionsRepo: ConnectionsRepo {
         catch where FirestoreValue.isPermissionDenied(error) { continue }
         guard let data = snapshot.data() else { continue }
         let item = Self.encounter(id: event.documentID, data: data)
-        if (item.startAt ?? .distantPast) >= Date() { result.append(item) }
+        if (item.endAt ?? item.startAt ?? .distantPast) >= Date() { result.append(item) }
       }
     }
     return result.sorted { ($0.startAt ?? .distantPast) < ($1.startAt ?? .distantPast) }
@@ -455,6 +464,7 @@ final class FirebaseConnectionsRepo: ConnectionsRepo {
       title: FirestoreValue.string(data["title"]) ?? "Encuentro",
       description: FirestoreValue.string(data["description"]),
       startAt: FirestoreValue.date(data["startAt"]),
+      endAt: FirestoreValue.date(data["endAt"]),
       city: FirestoreValue.string(data["city"]),
       venue: FirestoreValue.string(data["venue"]),
       capacity: FirestoreValue.int(data["capacity"]),

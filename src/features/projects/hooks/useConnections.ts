@@ -26,8 +26,6 @@ export type ConnectionsList<T> = {
   reload: () => void;
 };
 
-const loadCollaborations = () => getCollaborations();
-
 /**
  * Everything Conexiones shows. Projects, encounters, the reader's blocked accounts and the
  * projects they already asked to join load at the same time and stay in memory for the session,
@@ -37,7 +35,9 @@ export function useConnections(uid: string | null) {
   const blocked = useSessionResource(uid ? `blocked:${uid}` : null, () =>
     uid ? getBlockedUsers(uid) : Promise.resolve([] as string[]),
   );
-  const collaborations = useSessionResource('connections:collaborations', loadCollaborations);
+  const collaborations = useSessionResource(`connections:collaborations:${uid ?? 'public'}`, () =>
+    getCollaborations(20, uid ?? undefined),
+  );
   const events = useSessionResource(`connections:events:${uid ?? 'public'}`, () =>
     getUpcomingEvents(UPCOMING_EVENTS_LIMIT, uid ?? undefined),
   );

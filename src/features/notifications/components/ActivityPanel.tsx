@@ -195,7 +195,7 @@ function ActivityRow({
     group.type === 'follow'
       ? `/user/${latest.fromUid}`
       : latest.postId
-        ? `/post/${latest.postId}`
+        ? `/post/${latest.postId}${latest.commentId ? `?comment=${encodeURIComponent(latest.commentId)}` : ''}`
         : null;
   const detail =
     group.type === 'post_comment'

@@ -41,6 +41,10 @@ final class PostDetailViewModel: ObservableObject {
     !isSubmittingComment && !normalizedText(draftComment).isEmpty && remainingCharacters >= 0
   }
 
+  func targetComment(id: String) async throws -> PostComment? {
+    try await repo.fetchComment(postID: postID, commentID: id)
+  }
+
   func refreshComments() async {
     commentsRequest += 1
     let request = commentsRequest

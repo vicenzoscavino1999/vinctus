@@ -4,12 +4,15 @@ import { createPostUploadingInputSchema } from '@/features/posts/api/types';
 import { validatePostFile } from '@/shared/lib/post-media';
 import { parseYouTubeUrl } from '@/shared/lib/youtube';
 
+import { mentionedUids, type MentionPick } from './mentions';
+
 export type PostDraftScope = { uid: string; groupId: string | null; categoryId: string | null };
 export type PostDraft = {
   title: string;
   text: string;
   youtubeUrl: string;
   files: Array<PostMediaUploadItem & { previewUrl?: string }>;
+  mentionPicks?: MentionPick[];
   pending?: { key: string; input: CreatePostUploadingInput };
 };
 export type DraftRecord = { revision: string | null; draft: PostDraft | null };
@@ -31,6 +34,7 @@ export const postDraftAttemptKey = (scope: PostDraftScope, draft: PostDraft) =>
     draft.text.trim(),
     parseYouTubeUrl(draft.youtubeUrl.trim())?.videoId,
     draft.files.map((file) => file.id),
+    ...mentionedUids(draft.text, draft.mentionPicks ?? [], scope.uid),
   ]);
 const conflict = () =>
   new Error('El borrador cambió en otra ventana. Conserva tus cambios y vuelve a abrir el editor.');

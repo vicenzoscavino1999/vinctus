@@ -11,6 +11,29 @@ final class CollectionsViewModel: ObservableObject {
   /// "Recientes": the newest saved items across folders, like the web.
   @Published private(set) var recents: [RecentCollectionItem] = []
 
+  @Published private(set) var allItems: [RecentCollectionItem]?
+  @Published private(set) var searchError: String?
+  var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+  func loadSearchItems() async {
+    guard isSearching else { allItems = nil; searchError = nil; return }
+    let generation = loadGeneration
+    do {
+      var rows: [RecentCollectionItem] = []
+      for folder in collections {
+        try Task.checkCancellation()
+        let items = try await repo.fetchItems(collectionID: folder.id)
+        rows += items.map { RecentCollectionItem(item: $0, collectionID: folder.id, collectionName: folder.name) }
+      }
+      guard !Task.isCancelled, generation == loadGeneration, isSearching else { return }
+      allItems = rows.sorted { $0.item.createdAt > $1.item.createdAt }
+      searchError = nil
+    } catch {
+      guard !Task.isCancelled, generation == loadGeneration else { return }
+      searchError = "No se pudo completar la búsqueda."
+    }
+  }
+
   static let recentsLimit = 6
 
   let repo: CollectionsRepo
@@ -31,7 +54,7 @@ final class CollectionsViewModel: ObservableObject {
   var visibleRecents: [RecentCollectionItem] {
     let query = DiscoverCategory.normalizedSearch(searchText)
     guard !query.isEmpty else { return recents }
-    return recents.filter {
+    return (allItems ?? recents).filter {
       DiscoverCategory.normalizedSearch($0.item.title).contains(query)
         || DiscoverCategory.normalizedSearch($0.collectionName).contains(query)
     }
@@ -41,6 +64,7 @@ final class CollectionsViewModel: ObservableObject {
     loadGeneration += 1
     collections = []
     recents = []
+    allItems = nil; searchError = nil
     searchText = ""
     errorMessage = nil
     deletingIDs = []
@@ -50,6 +74,7 @@ final class CollectionsViewModel: ObservableObject {
   func load() async {
     loadGeneration += 1
     let gen = loadGeneration
+    allItems = nil; searchError = nil
     if collections.isEmpty {
       isLoading = true
     }
@@ -69,6 +94,7 @@ final class CollectionsViewModel: ObservableObject {
       recents = loadedRecents
     }
     isLoading = false
+    if isSearching { await loadSearchItems() }
   }
 
   func delete(_ collection: UserCollection) async {
@@ -84,6 +110,7 @@ final class CollectionsViewModel: ObservableObject {
     errorMessage = nil
     do {
       try await repo.deleteCollection(id: collection.id)
+      if isSearching { await loadSearchItems() }
     } catch {
       guard gen == loadGeneration else { return }
       if !collections.contains(where: { $0.id == collection.id }) {

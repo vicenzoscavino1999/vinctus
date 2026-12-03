@@ -5,6 +5,24 @@ import XCTest
 /// Conexiones against the emulators: the writes of `FirebaseConnectionsRepo` must pass the same
 /// `firestore.rules` the web's collaborations and events writes pass.
 final class ConnectionsIntegrationTests: EmulatorTestCase {
+  func testReservedEncounterRemainsListedUntilItEnds() async throws {
+    let repo = FirebaseConnectionsRepo()
+    let host = try await makeUser("Organizadora")
+    let start = Date().addingTimeInterval(-3600)
+    let end = Date().addingTimeInterval(3600)
+    var draft = EncounterDraft()
+    draft.title = "Encuentro en curso"
+    draft.startAt = start
+    var fields = FirebaseConnectionsRepo.encounterPayload(draft, ownerID: host.uid)
+    fields["endAt"] = Timestamp(date: end)
+    let ref = Firestore.firestore().collection("events").document()
+    try await ref.setData(fields)
+    let visitor = try await makeUser("Asistente")
+    try await repo.joinEncounter(encounterID: ref.documentID, uid: visitor.uid)
+    let listed = try await repo.fetchUpcomingEncounters(limit: 1)
+    XCTAssertTrue(listed.contains { $0.id == ref.documentID })
+  }
+
   func testCollaborationLifecycleFollowsTheRules() async throws {
     let repo = FirebaseConnectionsRepo()
     let owner = try await makeUser("Ana Autora")
@@ -38,7 +56,10 @@ final class ConnectionsIntegrationTests: EmulatorTestCase {
       XCTAssertEqual(error, .requestAlreadySent)
     }
 
+    _ = try await repo.createCollaboration(draft, author: requester)
     try await signIn(owner)
+    let firstAndOwned = try await repo.fetchCollaborations(limit: 1)
+    XCTAssertTrue(firstAndOwned.contains { $0.id == collaborationID })
     try await repo.deleteCollaboration(id: collaborationID, authorID: owner.uid)
     let afterDelete = try await repo.fetchCollaborations(limit: 50)
     XCTAssertFalse(afterDelete.contains { $0.id == collaborationID })

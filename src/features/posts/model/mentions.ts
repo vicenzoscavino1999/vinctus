@@ -45,7 +45,18 @@ export function mentionedUids(
   const uids: string[] = [];
   for (const pick of picks) {
     if (pick.uid === authorUid || uids.includes(pick.uid)) continue;
-    if (!text.includes(mentionToken(pick.name))) continue;
+    const token = mentionToken(pick.name);
+    let start = text.indexOf(token);
+    while (start >= 0) {
+      const end = start + token.length;
+      const before = start === 0 || /[\s([{"“¡¿]/u.test(text[start - 1]);
+      const after =
+        end === text.length ||
+        (text[end] !== MENTION_JOINER && /[\s,.;:!?()[\]{}"“”¡¿]/u.test(text[end]));
+      if (before && after) break;
+      start = text.indexOf(token, start + 1);
+    }
+    if (start < 0) continue;
     uids.push(pick.uid);
     if (uids.length >= MAX_MENTIONS) break;
   }

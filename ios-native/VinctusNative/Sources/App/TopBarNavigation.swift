@@ -11,6 +11,7 @@ private struct VinctusTopBarModifier: ViewModifier {
   /// A tapped push alert about a post or a person, opened by the selected tab's top bar.
   @ObservedObject private var pushRouter = PushRouter.shared
   @Environment(\.isActiveTab) private var isActiveTab
+  @State private var targetCommentID: String?
   @State private var pushedPost: FeedItem?
   @State private var pushedUserID: String?
 
@@ -35,7 +36,7 @@ private struct VinctusTopBarModifier: ViewModifier {
         NotificationsView()
       }
       .navigationDestination(item: $pushedPost) { item in
-        PostDetailView(item: item, profileRepo: AppRepos.profile(), commentsRepo: AppRepos.postComments())
+        PostDetailView(item: item, profileRepo: AppRepos.profile(), commentsRepo: AppRepos.postComments(), targetCommentID: targetCommentID)
       }
       .navigationDestination(item: $pushedUserID) { userID in
         ProfileView(repo: AppRepos.profile(), userID: userID)
@@ -72,7 +73,8 @@ private struct VinctusTopBarModifier: ViewModifier {
     case .profile(let userID)?:
       pushRouter.pending = nil
       pushedUserID = userID
-    case .post(let postID)?:
+    case .post(let postID, let commentID)?:
+      targetCommentID = commentID
       pushRouter.pending = nil
       Task {
         if let item = try? await AppRepos.notifications().fetchPost(id: postID) {

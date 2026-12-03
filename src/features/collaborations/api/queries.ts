@@ -34,11 +34,19 @@ const runRead = async <T>(operation: string, fn: () => Promise<T>): Promise<T> =
   }
 };
 
-export const getCollaborations = async (limitCount: number = 20): Promise<CollaborationRead[]> => {
+export const getCollaborations = async (
+  limitCount: number = 20,
+  ownerId?: string,
+): Promise<CollaborationRead[]> => {
   const safeLimitCount = validate(collaborationPageLimitSchema, safeLimit(limitCount, 20), {
     field: 'limitCount',
   });
-  return runRead('collaborations.getCollaborations', () => getCollaborationsRaw(safeLimitCount));
+  const safeOwner = ownerId ? validate(uidSchema, ownerId, { field: 'ownerId' }) : undefined;
+  return runRead('collaborations.getCollaborations', () =>
+    safeOwner
+      ? getCollaborationsRaw(safeLimitCount, safeOwner)
+      : getCollaborationsRaw(safeLimitCount),
+  );
 };
 
 export const getPendingCollaborationRequests = async (

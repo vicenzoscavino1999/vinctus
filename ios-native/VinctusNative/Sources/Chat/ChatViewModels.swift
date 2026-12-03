@@ -103,7 +103,7 @@ struct ChatScrollState {
 final class ConversationViewModel: ObservableObject {
   @Published private(set) var messages: [ChatMessage] = []
   @Published private(set) var isLoading = true
-  @Published var draft = ""
+  @Published var draft = "" { didSet { saveLocalDraft() } }
   @Published private(set) var isSending = false
   @Published private(set) var failedMessages: [FailedChatMessage] = []
   @Published private(set) var hasOlderMessages = false
@@ -112,7 +112,7 @@ final class ConversationViewModel: ObservableObject {
   @Published private(set) var historyErrorMessage: String?
   @Published private(set) var sendErrorMessage: String?
   @Published private(set) var readErrorMessage: String?
-  @Published private(set) var attachments: [ChatPendingAttachment] = []
+  @Published private(set) var attachments: [ChatPendingAttachment] = [] { didSet { saveLocalDraft() } }
   @Published private(set) var isPreparingMedia = false
   @Published private(set) var uploadProgress: Double = 0
   @Published var mediaErrorMessage: String?
@@ -129,8 +129,40 @@ final class ConversationViewModel: ObservableObject {
   private var isActive = false
   private var lastReadClientAt: Int64?
   private var readRequestID: UUID?
+  @Published private(set) var localDraftReady = false
+  private var localDraft: PostDraftSession?
   private var restoredDraft: (text: String, clientID: String)?
   private var visibleLastMessageID: String?
+
+  func restoreLocalDraft(uid: String?, store: PostDraftStore = .shared) async {
+    if let localDraft, localDraft.scope.uid == uid { return }
+    localDraftReady = false
+    localDraft = nil; draft = ""; attachments = []; restoredDraft = nil
+    guard let uid else { return }
+    let session = PostDraftSession(uid: uid, groupID: nil, conversationID: conversationID, store: store)
+    localDraft = session
+    session.onState = { [weak self] _, error in
+      if let error { self?.mediaErrorMessage = error }
+    }
+    do {
+      let saved = try await session.load()
+      guard localDraft === session else { return }
+      draft = saved?.text ?? ""; attachments = saved?.files ?? []
+      if let id = saved?.chatRetryID { restoredDraft = (draft, id) }
+    } catch {
+      guard localDraft === session else { return }
+      mediaErrorMessage = "No se pudo recuperar el borrador de este chat."
+      localDraft = nil
+    }
+    localDraftReady = true
+  }
+
+  private func saveLocalDraft() {
+    guard localDraftReady, let localDraft else { return }
+    let retryID = restoredDraft?.text == draft ? restoredDraft?.clientID : nil
+    let saved = PostDraftSnapshot(text: draft, files: attachments, chatRetryID: retryID)
+    localDraft.save(saved.isEmpty ? nil : saved)
+  }
 
   init(repo: ChatRepo, conversationID: String) {
     self.repo = repo
@@ -300,8 +332,8 @@ final class ConversationViewModel: ObservableObject {
       } catch {
         if !isRetry {
           if files.isEmpty, draft.isEmpty {
-            draft = text
             restoredDraft = (text, clientID)
+            draft = text
           } else {
             failedMessages.append(FailedChatMessage(id: clientID, text: text, attachments: files))
           }

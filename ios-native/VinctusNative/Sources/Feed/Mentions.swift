@@ -8,7 +8,7 @@ enum Mentions {
   /// firestore.rules allows at most this many per post or comment.
   static let maxCount = 10
 
-  struct Pick: Hashable {
+  struct Pick: Hashable, Codable, Sendable {
     let uid: String
     let name: String
   }
@@ -43,7 +43,20 @@ enum Mentions {
   static func mentionedUIDs(in text: String, picks: [Pick], authorUID: String?) -> [String] {
     var uids: [String] = []
     for pick in picks where pick.uid != authorUID && !uids.contains(pick.uid) {
-      guard text.contains(token(for: pick.name)) else { continue }
+      let token = token(for: pick.name)
+      var remaining = text.startIndex..<text.endIndex
+      var matched = false
+      while let hit = text.range(of: token, options: .literal, range: remaining) {
+        let before = hit.lowerBound == text.startIndex ? nil : text[text.index(before: hit.lowerBound)]
+        let after = hit.upperBound == text.endIndex ? nil : text[hit.upperBound]
+        if before.map({ $0.isWhitespace || openers.contains($0) }) ?? true,
+          after.map({ $0 != Character(joiner) && ($0.isWhitespace || stoppers.contains($0)) }) ?? true {
+          matched = true
+          break
+        }
+        remaining = hit.upperBound..<text.endIndex
+      }
+      guard matched else { continue }
       uids.append(pick.uid)
       if uids.count >= maxCount { break }
     }
@@ -124,13 +137,16 @@ final class MentionSuggestionsModel: ObservableObject {
   func pick(_ user: DiscoverUser, in text: String) -> String {
     let name = user.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
     let pick = Mentions.Pick(uid: user.uid, name: name.isEmpty ? "Usuario" : name)
-    if !picks.contains(where: { $0.uid == pick.uid }) { picks.append(pick) }
+    picks.removeAll { $0.uid == pick.uid || $0.name == pick.name }
+    picks.append(pick)
     search?.cancel()
     results = []
     let next = Mentions.insert(pick.name, into: text)
     lastQuery = Mentions.trailingQuery(in: next)
     return next
   }
+
+  func restorePicks(_ saved: [Mentions.Pick]) { picks = saved }
 
   func mentions(in text: String, authorUID: String?) -> [String] {
     Mentions.mentionedUIDs(in: text, picks: picks, authorUID: authorUID)

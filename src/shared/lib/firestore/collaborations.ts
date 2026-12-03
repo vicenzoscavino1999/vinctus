@@ -92,15 +92,28 @@ const mapCollaborationDoc = (docSnap: DocumentSnapshot): CollaborationRead => {
   };
 };
 
-export async function getCollaborations(limitCount = 20): Promise<CollaborationRead[]> {
+export async function getCollaborations(
+  limitCount = 20,
+  ownerId?: string,
+): Promise<CollaborationRead[]> {
   const q = query(
     collection(db, COLLECTIONS.collaborations),
     orderBy('createdAt', 'desc'),
     limit(limitCount),
   );
-  const snapshot = await getDocs(q);
-  trackFirestoreRead('firestore.getDocs', snapshot.size);
-  return snapshot.docs.map(mapCollaborationDoc).filter((item) => item.status === 'open');
+  const [recent, own] = await Promise.all([
+    getDocs(q),
+    ownerId
+      ? getDocs(query(collection(db, COLLECTIONS.collaborations), where('authorId', '==', ownerId)))
+      : undefined,
+  ]);
+  trackFirestoreRead('firestore.getDocs', recent.size + (own?.size ?? 0));
+  const projects = new Map(
+    [...recent.docs, ...(own?.docs ?? [])].map((row) => [row.id, mapCollaborationDoc(row)]),
+  );
+  return [...projects.values()]
+    .filter((item) => item.status === 'open')
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
 export interface CreateCollaborationInput {

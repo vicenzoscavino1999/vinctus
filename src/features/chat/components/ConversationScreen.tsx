@@ -52,6 +52,17 @@ export default function ConversationScreen({
     timestamp: null,
   });
   const receiptKey = JSON.stringify([uid, conversationId]);
+  const [restoredKey, setRestoredKey] = useState('');
+  useEffect(() => {
+    let active = true;
+    if (uid)
+      void outbox.restore(uid, conversationId).then(() => {
+        if (active) setRestoredKey(receiptKey);
+      });
+    return () => {
+      active = false;
+    };
+  }, [outbox, uid, conversationId, receiptKey]);
   const reading = useVisibleReadReceipt(
     conversationId,
     uid,
@@ -162,23 +173,27 @@ export default function ConversationScreen({
         isGroup={conversation.type === 'group'}
       />
 
-      <MessageComposer
-        key={`composer:${receiptKey}`}
-        value={session.draft}
-        onValueChange={(text) => outbox.draft(user!.uid, conversationId, text)}
-        files={session.files}
-        onFiles={(files) => outbox.add(user!.uid, conversationId, files)}
-        onRemove={(id) => outbox.remove(user!.uid, conversationId, id)}
-        sending={!!session.pending}
-        progress={session.progress}
-        failed={session.failed}
-        error={session.error}
-        onRetry={(message) => {
-          void outbox.send(user!.uid, conversationId, message, user!.displayName, user!.photoURL);
-        }}
-        onDiscard={(id) => outbox.discard(user!.uid, conversationId, id)}
-        onSubmit={handleSendMessage}
-      />
+      {restoredKey !== receiptKey ? (
+        <p role="status">Recuperando borrador…</p>
+      ) : (
+        <MessageComposer
+          key={`composer:${receiptKey}`}
+          value={session.draft}
+          onValueChange={(text) => outbox.draft(user!.uid, conversationId, text)}
+          files={session.files}
+          onFiles={(files) => outbox.add(user!.uid, conversationId, files)}
+          onRemove={(id) => outbox.remove(user!.uid, conversationId, id)}
+          sending={!!session.pending}
+          progress={session.progress}
+          failed={session.failed}
+          error={session.error}
+          onRetry={(message) => {
+            void outbox.send(user!.uid, conversationId, message, user!.displayName, user!.photoURL);
+          }}
+          onDiscard={(id) => outbox.discard(user!.uid, conversationId, id)}
+          onSubmit={handleSendMessage}
+        />
+      )}
     </div>
   );
 }

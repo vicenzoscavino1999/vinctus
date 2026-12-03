@@ -244,6 +244,32 @@ export async function addPostComment(
   return commentRef.id;
 }
 
+function mapPostComment(postId: string, data: Record<string, unknown>): PostCommentRead {
+  const author = data.authorSnapshot as { displayName?: string; photoURL?: string | null } | null;
+  return {
+    id: String(data.id),
+    postId,
+    authorId: typeof data.authorId === 'string' ? data.authorId : '',
+    authorSnapshot: {
+      displayName: author?.displayName || 'Usuario',
+      photoURL: author?.photoURL || null,
+    },
+    text: typeof data.text === 'string' ? data.text : '',
+    createdAt: toDate(data.createdAt) || new Date(),
+  };
+}
+
+export async function getPostComment(
+  postId: string,
+  commentId: string,
+): Promise<PostCommentRead | null> {
+  const snapshot = await getDocFromServer(
+    doc(db, COLLECTIONS.posts, postId, SUBCOLLECTIONS.comments, commentId),
+  );
+  trackFirestoreRead('firestore.getDocFromServer');
+  return snapshot.exists() ? mapPostComment(postId, { ...snapshot.data(), id: snapshot.id }) : null;
+}
+
 export async function getPostComments(
   postId: string,
   limitCount = 30,
@@ -255,20 +281,7 @@ export async function getPostComments(
     limit: limitCount,
     ...(lastDoc ? { cursor: lastDoc } : {}),
   });
-  const items = page.items.map((data): PostCommentRead => {
-    const author = data.authorSnapshot as { displayName?: string; photoURL?: string | null } | null;
-    return {
-      id: String(data.id),
-      postId,
-      authorId: typeof data.authorId === 'string' ? data.authorId : '',
-      authorSnapshot: {
-        displayName: author?.displayName || 'Usuario',
-        photoURL: author?.photoURL || null,
-      },
-      text: typeof data.text === 'string' ? data.text : '',
-      createdAt: toDate(data.createdAt) || new Date(),
-    };
-  });
+  const items = page.items.map((data) => mapPostComment(postId, data));
   return { items, lastDoc: page.lastDoc, hasMore: page.hasMore };
 }
 

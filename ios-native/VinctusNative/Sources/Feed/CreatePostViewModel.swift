@@ -66,7 +66,7 @@ final class CreatePostViewModel: ObservableObject {
   }
 
   /// The people picked with "@" in the text (see MentionSuggestionsModel).
-  var mentionPicks: [Mentions.Pick] = []
+  var mentionPicks: [Mentions.Pick] = [] { didSet { persistDraft() } }
 
   private var draft: NativePostDraft {
     let text = normalizedText(draftText)
@@ -76,7 +76,7 @@ final class CreatePostViewModel: ObservableObject {
   }
 
   private var identity: NativePostDraftIdentity {
-    NativePostDraftIdentity(title: draft.normalizedTitle, text: draft.text, fileIDs: attachments.map(\.id), youtubeID: draft.youtubeVideoID)
+    NativePostDraftIdentity(title: draft.normalizedTitle, text: draft.text, fileIDs: attachments.map(\.id), youtubeID: draft.youtubeVideoID, mentions: draft.mentions.isEmpty ? nil : draft.mentions)
   }
 
   var canSubmit: Bool {
@@ -226,7 +226,7 @@ final class CreatePostViewModel: ObservableObject {
         lastPublishedDraft = draftIdentity
         lastPublishedAt = Date()
         if identity == draftIdentity {
-          draftText = ""; draftTitle = ""; youtubeURL = ""; attachments = []
+          draftText = ""; draftTitle = ""; youtubeURL = ""; attachments = []; mentionPicks = []
         }
         applyingSnapshot = false
         persistDraft()
@@ -268,7 +268,7 @@ final class CreatePostViewModel: ObservableObject {
 
   private var snapshot: PostDraftSnapshot {
     let matches = pendingDraft == identity
-    return PostDraftSnapshot(title: draftTitle, text: draftText, youtubeURL: youtubeURL, files: attachments,
+    return PostDraftSnapshot(title: draftTitle, text: draftText, youtubeURL: youtubeURL, files: attachments, mentionPicks: mentionPicks,
       pendingPostID: matches ? pendingPostID : nil, pendingIdentity: matches ? pendingDraft : nil)
   }
   private func persistDraft() {
@@ -283,7 +283,7 @@ final class CreatePostViewModel: ObservableObject {
     do {
       let value = try await draftSession.load() ?? PostDraftSnapshot()
       applyingSnapshot = true
-      draftTitle = value.title; draftText = value.text; youtubeURL = value.youtubeURL; attachments = value.files
+      draftTitle = value.title; draftText = value.text; youtubeURL = value.youtubeURL; attachments = value.files; mentionPicks = value.mentionPicks
       pendingPostID = value.pendingPostID; pendingDraft = value.pendingIdentity
       applyingSnapshot = false; draftLoaded = true; draftSaveError = nil
     } catch { draftSaveError = (error as? PostDraftStoreError)?.errorDescription ?? "No se pudo recuperar el borrador. Reintenta antes de escribir otro." }

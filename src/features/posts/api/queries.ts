@@ -6,6 +6,7 @@ import {
   getGlobalFeed as getGlobalFeedRaw,
   getPost as getPostRaw,
   getPostCommentCount as getPostCommentCountRaw,
+  getPostComment as getPostCommentRaw,
   getPostComments as getPostCommentsRaw,
   getPostLikeCount as getPostLikeCountRaw,
   getPostsByUser as getPostsByUserRaw,
@@ -80,6 +81,11 @@ export const getSavedPosts = async (
   const safePageSize = safeLimit(pageSize, 30);
   return runRead('posts.getSavedPosts', () => getSavedPostsRaw(safeUid, safePageSize, lastDoc));
 };
+
+export const getPostComment = (postId: string, commentId: string) =>
+  runRead('posts.getPostComment', () =>
+    getPostCommentRaw(validate(postIdSchema, postId), validate(postIdSchema, commentId)),
+  );
 
 export const getPostComments = async (
   postId: string,

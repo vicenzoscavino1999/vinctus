@@ -7,6 +7,10 @@ import FirebaseCore
 /// title and text, then the comments with a compact composer.
 struct PostDetailView: View {
   private let item: FeedItem
+  private let targetCommentID: String?
+  @State private var targetComment: PostComment?
+  @State private var targetFinished = false
+  @State private var targetAttempt = 0
   private let profileRepo: ProfileRepo
   private let onCommentCountChange: ((Int) -> Void)?
   @StateObject private var vm: PostDetailViewModel
@@ -22,9 +26,11 @@ struct PostDetailView: View {
     item: FeedItem,
     profileRepo: ProfileRepo,
     commentsRepo: any PostCommentsRepo,
+    targetCommentID: String? = nil,
     onCommentCountChange: ((Int) -> Void)? = nil
   ) {
     self.item = item
+    self.targetCommentID = targetCommentID
     self.profileRepo = profileRepo
     self.onCommentCountChange = onCommentCountChange
     _vm = StateObject(wrappedValue: PostDetailViewModel(postID: item.id, repo: commentsRepo, initialCommentCount: item.commentCount))
@@ -93,6 +99,15 @@ struct PostDetailView: View {
             .padding(.top, VinctusTokens.Spacing.lg)
             .padding(.bottom, VinctusTokens.Spacing.xl)
         }
+      }
+      .task(id: targetAttempt) {
+        guard let targetCommentID else { return }
+        targetFinished = false
+        let comment = try? await vm.targetComment(id: targetCommentID)
+        guard !Task.isCancelled else { return }
+        targetComment = comment
+        targetFinished = true
+        proxy.scrollTo("comments", anchor: .top)
       }
     }
     .background(VinctusTokens.Color.background)
@@ -226,9 +241,18 @@ struct PostDetailView: View {
           .foregroundStyle(VinctusTokens.Color.textMuted)
       }
 
+      if targetCommentID != nil {
+        if let targetComment, blockedUsers.canShowContent(from: targetComment.authorID) {
+          Text("Comentario de la notificación").font(.caption)
+          CommentRow(postID: item.id, comment: targetComment) { openedProfileID = targetComment.authorID }
+        } else if targetFinished {
+          Text("No se pudo abrir este comentario.")
+          Button("Reintentar") { targetAttempt += 1 }
+        } else { ProgressView() }
+      }
       if vm.isLoadingComments, vm.comments.isEmpty {
         commentSkeleton
-      } else if visibleComments.isEmpty {
+      } else if visibleComments.isEmpty && targetComment == nil {
         VStack(spacing: 8) {
           Image(systemName: "bubble.left.and.bubble.right")
             .font(.system(size: 26))
@@ -277,7 +301,7 @@ struct PostDetailView: View {
   }
 
   private var visibleComments: [PostComment] {
-    vm.comments.filter { blockedUsers.canShowContent(from: $0.authorID) }
+    vm.comments.filter { $0.id != targetComment?.id && blockedUsers.canShowContent(from: $0.authorID) }
   }
 
   @ViewBuilder

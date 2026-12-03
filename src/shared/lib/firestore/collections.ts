@@ -347,9 +347,10 @@ const mapCollectionItem = (
 /** Folder updates (including renames) do not order the items inside them. */
 export async function getRecentCollectionItems(
   uid: string,
-  limitCount: number = SMALL_LIST_LIMIT,
+  limitCount: number | 'all' = SMALL_LIST_LIMIT,
 ): Promise<CollectionItemRead[]> {
-  const safeLimit = Math.min(SMALL_LIST_LIMIT, Math.max(1, Math.floor(limitCount)));
+  const safeLimit =
+    limitCount === 'all' ? null : Math.min(SMALL_LIST_LIMIT, Math.max(1, Math.floor(limitCount)));
   const folders = await getDocs(collection(db, COLLECTIONS.users, uid, SUBCOLLECTIONS.collections));
   trackFirestoreRead('firestore.getDocs', folders.size);
   const docs = folders.docs;
@@ -362,7 +363,13 @@ export async function getRecentCollectionItems(
     const results = await Promise.allSettled(
       docs.slice(start, start + batchSize).map(async (folder) => {
         const items = collection(folder.ref, SUBCOLLECTIONS.items);
-        const snap = await getDocs(query(items, orderBy('createdAt', 'desc'), limit(safeLimit)));
+        const snap = await getDocs(
+          query(
+            items,
+            orderBy('createdAt', 'desc'),
+            ...(safeLimit === null ? [] : [limit(safeLimit)]),
+          ),
+        );
         trackFirestoreRead('firestore.getDocs', snap.size);
         const name = folder.data().name;
         return snap.docs.map((item) =>
@@ -373,12 +380,13 @@ export async function getRecentCollectionItems(
     for (const result of results) {
       if (result.status === 'fulfilled') recent.push(...result.value);
       else {
+        if (safeLimit === null) throw result.reason;
         failedFolders += 1;
         lastError = result.reason;
       }
     }
     recent.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-    recent = recent.slice(0, safeLimit);
+    if (safeLimit !== null) recent = recent.slice(0, safeLimit);
   }
   if (failedFolders > 0 && failedFolders === docs.length) throw lastError;
   return recent;

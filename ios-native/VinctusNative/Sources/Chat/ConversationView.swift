@@ -257,7 +257,7 @@ struct ConversationView: View {
 
       if voice.isRecording {
         recordingBar
-      } else { composer }
+      } else { composer.disabled(!vm.localDraftReady) }
     }
     .background(VinctusTokens.Color.background)
     .navigationTitle(title)
@@ -376,6 +376,7 @@ struct ConversationView: View {
       if phase == .background { voice.cancel() }
       updateReadingContext()
     }
+    .task(id: authVM.currentUserID) { await vm.restoreLocalDraft(uid: authVM.currentUserID) }
     .task(id: selectedPhotos) {
       guard !selectedPhotos.isEmpty else { return }
       await vm.preparePhotos(selectedPhotos)

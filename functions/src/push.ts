@@ -75,7 +75,7 @@ export function activityAlert(data: DocumentData): PushAlert | null {
             nonEmpty(data.commentId)
               ? 'te mencionó en un comentario'
               : 'te mencionó en una publicación',
-            `/post/${postId}`,
+            `/post/${postId}${nonEmpty(data.commentId) ? `?comment=${encodeURIComponent(data.commentId)}` : ''}`,
             `post:${postId}`,
           )
         : null;

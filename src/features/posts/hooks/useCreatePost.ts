@@ -508,6 +508,9 @@ export const useCreatePost = ({
     setTitle,
     text,
     setText,
+    mentionPicks: draftStore.draft.mentionPicks,
+    setMention: (text: string, mentionPicks: NonNullable<typeof draftStore.draft.mentionPicks>) =>
+      draftStore.edit({ text, mentionPicks }),
     youtubeUrl,
     setYoutubeUrl,
     youtubeMeta,

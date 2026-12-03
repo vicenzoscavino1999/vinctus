@@ -42,6 +42,13 @@ describe('mentions', () => {
     expect(mentionedUids(all, many)).toHaveLength(10);
   });
 
+  it('only notifies for the complete selected name', () => {
+    const picks = [{ uid: 'b', name: 'Bruno' }];
+    expect(mentionedUids('@Brunotti y correo@Bruno', picks)).toEqual([]);
+    expect(mentionedUids(mentionToken('Bruno Flores'), picks)).toEqual([]);
+    expect(mentionedUids('Gracias, @Bruno!', picks)).toEqual(['b']);
+  });
+
   it('splits text so mentions can be drawn, leaving e-mail addresses alone', () => {
     expect(splitMentions(`Hola @Ana${MENTION_JOINER}María, ¿vienes? ana@mail.com`)).toEqual([
       { text: 'Hola ', mention: false },

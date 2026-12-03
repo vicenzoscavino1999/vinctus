@@ -12,6 +12,7 @@ final class PushTests: XCTestCase {
     XCTAssertEqual(PushDestination(link: "/messages?conversation=grp_g1"), .conversation("grp_g1"))
     XCTAssertEqual(PushDestination(link: "/messages?conversation=dm_ana_beto"), .conversation("dm_ana_beto"))
     XCTAssertEqual(PushDestination(link: "/post/p1"), .post("p1"))
+    XCTAssertEqual(PushDestination(link: "/post/p1?comment=c1"), .post("p1", commentID: "c1"))
     XCTAssertEqual(PushDestination(link: "/user/beto"), .profile("beto"))
   }
 

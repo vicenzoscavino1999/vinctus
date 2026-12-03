@@ -76,6 +76,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
   const [useOpenAI, setUseOpenAI] = useState(false);
   const [image, setImage] = useState<string | undefined>();
   const [generateImage, setGenerateImage] = useState(false);
+  const [readingImage, setReadingImage] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -90,7 +91,8 @@ function AIChatSession({ userId }: { userId: string | null }) {
   const {
     isListening,
     isSpeaking,
-    isSupported: voiceSupported,
+    canSpeak,
+    canListen,
     interimText,
     startListening,
     stopListening,
@@ -131,16 +133,21 @@ function AIChatSession({ userId }: { userId: string | null }) {
     };
   }, [stopSpeaking, stopListening]);
 
+  const beginDictation = useCallback(() => {
+    if (isHoldingRef.current) return;
+    acceptDictation.current = true;
+    isHoldingRef.current = true;
+    startListening();
+  }, [startListening]);
+
   const handleMicDown = useCallback(
     (e: PointerEvent<HTMLButtonElement>) => {
       if (!e.isPrimary || e.button !== 0) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
-      acceptDictation.current = true;
-      isHoldingRef.current = true;
-      startListening();
+      beginDictation();
     },
-    [startListening],
+    [beginDictation],
   );
 
   const handleMicUp = useCallback(() => {
@@ -171,6 +178,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
 
   const clearImage = () => {
     imageReadSeqRef.current += 1;
+    setReadingImage(false);
     setImage(undefined);
     setImageError(null);
   };
@@ -203,7 +211,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
     if (!canUse) return;
 
     const text = input.trim();
-    if (!text || text.length > MAX_MESSAGE_CHARS || isLoading) return;
+    if (!text || text.length > MAX_MESSAGE_CHARS || isLoading || readingImage) return;
 
     stopListening();
     acceptDictation.current = false;
@@ -267,6 +275,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    clearImage();
     if (
       !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
       file.size === 0 ||
@@ -275,8 +284,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
       setImageError('Elige una imagen PNG, JPEG o WebP válida de hasta 2 MB.');
       return;
     }
-    setImageError(null);
-    imageReadSeqRef.current += 1;
+    setReadingImage(true);
     const readSeq = imageReadSeqRef.current;
     const reader = new FileReader();
     reader.onload = () => {
@@ -286,10 +294,12 @@ function AIChatSession({ userId }: { userId: string | null }) {
         typeof reader.result === 'string'
       ) {
         setImage(reader.result);
+        setReadingImage(false);
       }
     };
     reader.onerror = () => {
       if (isMountedRef.current && imageReadSeqRef.current === readSeq) {
+        setReadingImage(false);
         setImageError('No se pudo leer la imagen.');
       }
     };
@@ -424,7 +434,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
 
                         {!msg.failed && (
                           <div className="-ml-1.5 flex items-center gap-0.5 text-neutral-500">
-                            {voiceSupported && (
+                            {canSpeak && (
                               <button
                                 type="button"
                                 onClick={() => handleSpeak(msg.id, msg.content)}
@@ -498,6 +508,11 @@ function AIChatSession({ userId }: { userId: string | null }) {
             className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 mt-6 md:bottom-4"
           >
             <div className="rounded-[26px] border border-white/[0.08] bg-[#0b0b0b] p-2 shadow-[0_-16px_32px_rgba(10,10,10,0.9)]">
+              {readingImage && (
+                <p role="status" className="px-2 text-xs text-neutral-400">
+                  Cargando imagen…
+                </p>
+              )}
               {imageError && (
                 <p role="alert" className="px-2 pb-2 text-xs text-red-400">
                   {imageError}
@@ -558,9 +573,20 @@ function AIChatSession({ userId }: { userId: string | null }) {
                   autoCorrect="off"
                   className="h-10 min-w-0 flex-1 bg-transparent px-3 text-base text-white placeholder:text-neutral-500 focus:outline-none disabled:opacity-50"
                 />
-                {voiceSupported && (isListening || !input.trim()) && (
+                {canListen && (isListening || !input.trim()) && (
                   <button
                     type="button"
+                    onKeyDown={(event) => {
+                      if (event.key !== ' ' && event.key !== 'Enter') return;
+                      event.preventDefault();
+                      if (!event.repeat) beginDictation();
+                    }}
+                    onKeyUp={(event) => {
+                      if (event.key !== ' ' && event.key !== 'Enter') return;
+                      event.preventDefault();
+                      handleMicUp();
+                    }}
+                    onBlur={handleMicUp}
                     onPointerDown={handleMicDown}
                     onPointerUp={handleMicUp}
                     onPointerCancel={handleMicUp}
@@ -578,7 +604,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
                 )}
                 <button
                   type="submit"
-                  disabled={!input.trim() || isLoading}
+                  disabled={!input.trim() || isLoading || readingImage}
                   aria-label="Enviar"
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-gold text-black transition-transform active:scale-90 disabled:opacity-30"
                 >
@@ -615,7 +641,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
                     Crear imagen
                   </label>
                 )}
-                {voiceSupported && !isListening && (
+                {canListen && !isListening && (
                   <span className="hidden sm:inline">Mantén el micrófono para hablar</span>
                 )}
                 {input.length >= MAX_MESSAGE_CHARS - 200 && (

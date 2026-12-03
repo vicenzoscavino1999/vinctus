@@ -345,6 +345,28 @@ final class CollectionsIntegrationTests: EmulatorTestCase {
     XCTAssertEqual(recent.first?.collectionID, folder.id)
   }
 
+  @MainActor
+  func testCollectionSearchIncludesItemsOutsideRecents() async throws {
+    _ = try await makeUser("Lectora")
+    let repo = FirebaseCollectionsRepo()
+    try await repo.createCollection(name: "Lecturas", icon: .book)
+    let folders = try await repo.fetchCollections()
+    let folder = try XCTUnwrap(folders.first)
+    for i in 0..<7 {
+      var note = NewCollectionItem()
+      note.kind = .note
+      note.title = "Libro \(i)"
+      note.text = "Notas de lectura"
+      try await repo.addItem(note, to: folder)
+    }
+    let vm = CollectionsViewModel(repo: repo)
+    await vm.load()
+    XCTAssertFalse(vm.recents.contains { $0.item.title == "Libro 0" })
+    vm.searchText = "Libro 0"
+    await vm.loadSearchItems()
+    XCTAssertEqual(vm.visibleRecents.map { $0.item.title }, ["Libro 0"])
+  }
+
   func testCreateFillEditAndDeleteACollection() async throws {
     _ = try await makeUser("Ana")
     let repo = FirebaseCollectionsRepo()
