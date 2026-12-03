@@ -75,6 +75,7 @@ const StoriesWidget = () => {
     groups,
     loading,
     ownGroup,
+    ownStoriesReady,
     refreshStories,
     removeStory,
   } = useStories({
@@ -156,7 +157,11 @@ const StoriesWidget = () => {
   };
 
   const handleOwnClick = () => {
-    if (ownGroup) {
+    if (!ownStoriesReady) {
+      void refreshStories();
+      return;
+    }
+    if (ownGroup && ownGroup.items.some((item) => item.expiresAt.getTime() > Date.now())) {
       openViewer(ownGroup);
     } else {
       setComposerOpenUid(user.uid);
@@ -175,6 +180,7 @@ const StoriesWidget = () => {
           <div className="relative">
             <button
               onClick={handleOwnClick}
+              disabled={!ownStoriesReady && loading}
               className={`w-16 h-16 rounded-full border-2 ${ownGroup && !isGroupSeen(ownGroup) ? 'border-amber-400' : 'border-neutral-700'} bg-neutral-900 flex items-center justify-center overflow-hidden`}
               aria-label="Ver tu historia"
             >

@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import type { useRecentMessages } from '@/features/chat/hooks/useRecentMessages';
 import { FileText, Mic, Play } from 'lucide-react';
 import { safeChatURL } from '@/shared/lib/chat-media';
 import { formatBytes } from '@/shared/lib/formatUtils';
@@ -8,19 +10,29 @@ import { ChatSheet } from './ChatSheet';
 /** Photos and videos in a grid, then audio and documents in a list; each opens in a new tab. */
 export default function ChatFilesSheet({
   files,
+  history,
   onClose,
 }: {
   files: ChatFile[];
+  history: ReturnType<typeof useRecentMessages>;
   onClose: () => void;
 }) {
   const visual = files.filter(isVisualFile);
   const documents = files.filter((file) => !isVisualFile(file));
 
+  const { hasMore, loading, loadOlder, ready, error } = history;
+  useEffect(() => {
+    if (!files.length && hasMore && !loading && !error) void loadOlder();
+  }, [files.length, hasMore, loading, error, loadOlder]);
+
   return (
     <ChatSheet title="Fotos y archivos" onClose={onClose}>
       {files.length === 0 ? (
         <p className="py-10 text-center text-sm text-neutral-500">
-          Aún no hay fotos ni archivos en este chat.
+          {error ||
+            (hasMore || !ready
+              ? 'Buscando archivos…'
+              : 'Aún no hay fotos ni archivos en este chat.')}
         </p>
       ) : (
         <div className="space-y-5">
@@ -99,9 +111,17 @@ export default function ChatFilesSheet({
               })}
             </div>
           )}
-
-          <p className="text-center text-xs text-neutral-600">De los mensajes más recientes.</p>
         </div>
+      )}
+      {(hasMore || error) && (
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => (hasMore ? void loadOlder() : history.retry())}
+          className="mt-4 w-full rounded-lg border border-white/15 px-4 py-2 text-sm"
+        >
+          {error ? 'Reintentar' : loading ? 'Buscando archivos…' : 'Buscar archivos anteriores'}
+        </button>
       )}
     </ChatSheet>
   );

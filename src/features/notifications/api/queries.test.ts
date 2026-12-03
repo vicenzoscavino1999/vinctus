@@ -100,6 +100,7 @@ describe('notifications api queries', () => {
     });
 
     await expect(getUnreadNotificationBadgeCount('user_1')).resolves.toBe(4);
+    expect(firestoreSdkMock.where).toHaveBeenCalledWith('read', '==', false);
   });
 
   it('returns partial badge counts when one source query fails', async () => {

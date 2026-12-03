@@ -11,6 +11,7 @@ type State = {
   messages: MessageRead[];
   cursor: MessageCursor | null;
   hasMore: boolean;
+  ready: boolean;
   loading: boolean;
   error: string | null;
 };
@@ -19,6 +20,7 @@ const empty = (id: string | null): State => ({
   messages: [],
   cursor: null,
   hasMore: false,
+  ready: false,
   loading: false,
   error: null,
 });
@@ -60,6 +62,7 @@ export function useConversationMessages(conversationId: string | null, uid: stri
               return previous;
             return {
               ...previous,
+              ready: previous.ready || !page.isFromCache,
               messages: merge(page.isFromCache ? previous.messages : [], page.messages),
               error: null,
               ...(!through && !page.isFromCache

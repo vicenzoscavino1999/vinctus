@@ -7,7 +7,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  setDoc as _setDoc,
+  runTransaction,
   Timestamp,
   updateDoc as _updateDoc,
   where,
@@ -18,7 +18,6 @@ import { db } from '@/shared/lib/firebase';
 import { COLLECTIONS } from '@/shared/lib/firestore/firestoreContract';
 
 export type ContributionType = 'project' | 'paper' | 'cv' | 'certificate' | 'other';
-const SMALL_LIST_LIMIT = 50;
 
 export interface ContributionRead {
   id: string;
@@ -78,11 +77,6 @@ const getDocs = ((...args: unknown[]) => {
   return result;
 }) as typeof _getDocs;
 
-const setDoc = ((...args: unknown[]) => {
-  trackFirestoreWrite('firestore.setDoc');
-  return (_setDoc as (...innerArgs: unknown[]) => unknown)(...args);
-}) as typeof _setDoc;
-
 const updateDoc = ((...args: unknown[]) => {
   trackFirestoreWrite('firestore.updateDoc');
   return (_updateDoc as (...innerArgs: unknown[]) => unknown)(...args);
@@ -95,11 +89,7 @@ const toDate = (value: unknown): Date | undefined => {
 };
 
 export async function getUserContributions(uid: string): Promise<ContributionRead[]> {
-  const q = query(
-    collection(db, COLLECTIONS.contributions),
-    where('userId', '==', uid),
-    limit(SMALL_LIST_LIMIT),
-  );
+  const q = query(collection(db, COLLECTIONS.contributions), where('userId', '==', uid));
   const snapshot = await getDocs(q);
   const items = snapshot.docs.map((docSnap) => {
     const data = docSnap.data();
@@ -163,11 +153,21 @@ export async function createContribution(input: {
   description?: string | null;
   link?: string | null;
   categoryId?: string | null;
+  id?: string;
+  attachment?: Pick<
+    ContributionWrite,
+    'fileUrl' | 'filePath' | 'fileName' | 'fileSize' | 'fileType'
+  >;
 }): Promise<string> {
-  const ref = doc(collection(db, COLLECTIONS.contributions));
-  await setDoc(
-    ref,
-    {
+  const contributions = collection(db, COLLECTIONS.contributions);
+  const ref = input.id ? doc(contributions, input.id) : doc(contributions);
+  await runTransaction(db, async (transaction) => {
+    const existing = await transaction.get(ref);
+    if (existing.exists()) {
+      if (existing.get('userId') !== input.userId) throw new Error('La contribución ya existe.');
+      return;
+    }
+    transaction.set(ref, {
       userId: input.userId,
       type: input.type,
       title: input.title,
@@ -179,11 +179,11 @@ export async function createContribution(input: {
       fileName: null,
       fileSize: null,
       fileType: null,
+      ...input.attachment,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    } as ContributionWrite,
-    { merge: false },
-  );
+    } satisfies ContributionWrite);
+  });
   return ref.id;
 }
 

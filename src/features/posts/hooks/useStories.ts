@@ -163,10 +163,18 @@ const mergeActiveItems = (items: StoryFeedItem[]): StoryFeedItem[] => {
 
 export const useStories = ({ userId, userDisplayName, userPhotoURL }: UseStoriesParams) => {
   const [items, setItems] = useState<StoryFeedItem[]>([]);
+  const [itemsUid, setItemsUid] = useState(userId);
+  const [ownStoriesUid, setOwnStoriesUid] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const latestRequestIdRef = useRef(0);
   const activeUserIdRef = useRef<string | null>(userId ?? null);
+
+  if (itemsUid !== userId) {
+    setItemsUid(userId);
+    setItems([]);
+    setOwnStoriesUid(null);
+  }
 
   useEffect(() => {
     activeUserIdRef.current = userId ?? null;
@@ -215,7 +223,12 @@ export const useStories = ({ userId, userDisplayName, userPhotoURL }: UseStories
     try {
       const ownStories = await getStoriesForOwners([currentUid]);
       if (isStale()) return;
-      nextItems = ownStories.map(mapStoryToFeedItem);
+      const ownItems = ownStories.map(mapStoryToFeedItem);
+      nextItems = ownItems;
+      setItems((previous) =>
+        mergeActiveItems([...previous.filter((item) => item.ownerId !== currentUid), ...ownItems]),
+      );
+      setOwnStoriesUid(currentUid);
     } catch (ownError) {
       hadFailure = true;
       console.warn('[StoriesWidget] Error loading own stories:', ownError);
@@ -298,6 +311,22 @@ export const useStories = ({ userId, userDisplayName, userPhotoURL }: UseStories
       setLoading(false);
     });
   }, [userId]);
+
+  useEffect(() => {
+    if (!items.length) return;
+    const expire = () =>
+      setItems((previous) => {
+        const active = previous.filter((item) => item.expiresAt.getTime() > Date.now());
+        return active.length === previous.length ? previous : active;
+      });
+    const nextExpiry = Math.min(...items.map((item) => item.expiresAt.getTime()));
+    const timer = window.setTimeout(expire, Math.max(0, nextExpiry - Date.now()));
+    document.addEventListener('visibilitychange', expire);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', expire);
+    };
+  }, [items]);
 
   const removeStory = useCallback((storyId: string) => {
     setItems((prev) => prev.filter((item) => item.id !== storyId));
@@ -393,6 +422,7 @@ export const useStories = ({ userId, userDisplayName, userPhotoURL }: UseStories
     groups,
     loading,
     ownGroup,
+    ownStoriesReady: ownStoriesUid === userId,
     refreshStories,
     removeStory,
   };

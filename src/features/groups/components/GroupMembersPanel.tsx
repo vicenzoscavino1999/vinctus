@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { X, Crown, Shield, UserMinus, Users } from 'lucide-react';
 
 type MemberRole = 'member' | 'moderator' | 'admin';
@@ -58,12 +59,17 @@ const GroupMembersPanel = ({
   onChangeRole,
   onRemoveMember,
 }: GroupMembersPanelProps) => {
-  if (!isOpen) return null;
-
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const visibleMembers = normalizedQuery
     ? members.filter((member) => (member.name || '').toLowerCase().includes(normalizedQuery))
     : members;
+
+  useEffect(() => {
+    if (!isOpen || !normalizedQuery || !hasMore || isLoading || isLoadingMore || error) return;
+    const timer = window.setTimeout(onLoadMore, 180);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, normalizedQuery, hasMore, isLoading, isLoadingMore, error, onLoadMore]);
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-end safe-area-inset">
@@ -96,7 +102,13 @@ const GroupMembersPanel = ({
           ) : error ? (
             <div className="text-center text-red-400 py-6">{error}</div>
           ) : visibleMembers.length === 0 ? (
-            <div className="text-center text-neutral-500 py-6">No hay miembros aún.</div>
+            <div className="text-center text-neutral-500 py-6">
+              {normalizedQuery
+                ? hasMore
+                  ? 'Buscando miembros…'
+                  : 'No se encontraron miembros.'
+                : 'No hay miembros aún.'}
+            </div>
           ) : (
             visibleMembers.map((member) => {
               const isGroupOwner = !!ownerId && member.uid === ownerId;

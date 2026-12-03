@@ -1,12 +1,4 @@
-import {
-  collection,
-  getDocs,
-  limit,
-  orderBy,
-  query,
-  where,
-  type DocumentSnapshot,
-} from 'firebase/firestore';
+import { collection, getDocs, query, where, type DocumentSnapshot } from 'firebase/firestore';
 import { trackFirestoreRead } from '@/shared/lib/devMetrics';
 import { db } from '@/shared/lib/firebase';
 import { getUserActivity as getUserActivityRaw, getUserSettings } from '@/shared/lib/firestore';
@@ -71,7 +63,7 @@ export const getMentionsOnly = async (uid: string): Promise<boolean> => {
 };
 
 /**
- * Bounded, one-shot badge count across unread activity and pending requests,
+ * One-shot badge count across unread activity and pending requests,
  * excluding blocked senders. With "Solo menciones" only unread mentions count from the
  * activity; requests always do.
  */
@@ -83,28 +75,18 @@ export const getUnreadNotificationBadgeCount = async (uid: string): Promise<numb
     const [blockedRes, activityRes, followRes, groupRes, collabRes] = await Promise.allSettled([
       getDocs(collection(db, COLLECTIONS.users, safeUid, SUBCOLLECTIONS.blockedUsers)),
       getDocs(
-        mentionsOnly
-          ? query(
-              notifications,
-              where('toUid', '==', safeUid),
-              where('type', '==', 'mention'),
-              orderBy('createdAt', 'desc'),
-              limit(20),
-            )
-          : query(
-              notifications,
-              where('toUid', '==', safeUid),
-              orderBy('createdAt', 'desc'),
-              limit(20),
-            ),
+        query(
+          notifications,
+          where('toUid', '==', safeUid),
+          where('read', '==', false),
+          ...(mentionsOnly ? [where('type', '==', 'mention')] : []),
+        ),
       ),
       getDocs(
         query(
           collection(db, COLLECTIONS.followRequests),
           where('toUid', '==', safeUid),
           where('status', '==', 'pending'),
-          orderBy('createdAt', 'desc'),
-          limit(10),
         ),
       ),
       getDocs(
@@ -112,8 +94,6 @@ export const getUnreadNotificationBadgeCount = async (uid: string): Promise<numb
           collection(db, COLLECTIONS.groupRequests),
           where('toUid', '==', safeUid),
           where('status', '==', 'pending'),
-          orderBy('createdAt', 'desc'),
-          limit(10),
         ),
       ),
       getDocs(
@@ -121,8 +101,6 @@ export const getUnreadNotificationBadgeCount = async (uid: string): Promise<numb
           collection(db, COLLECTIONS.collaborationRequests),
           where('toUid', '==', safeUid),
           where('status', '==', 'pending'),
-          orderBy('createdAt', 'desc'),
-          limit(10),
         ),
       ),
     ]);

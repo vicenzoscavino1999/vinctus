@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MessageRead } from '@/features/chat/api';
+import type { MessageRead, MessageSubscriptionOptions } from '@/features/chat/api';
 import ConversationDetailsPage from '@/features/chat/pages/ConversationDetailsPage';
 
 const chatApi = vi.hoisted(() => ({
@@ -14,6 +14,7 @@ const chatApi = vi.hoisted(() => ({
   setConversationMute: vi.fn(),
   clearConversationMute: vi.fn(),
   subscribeToMessages: vi.fn(),
+  getBlockedUsers: vi.fn(async () => []),
 }));
 const toast = vi.hoisted(() => vi.fn());
 
@@ -72,8 +73,12 @@ describe('ConversationDetailsPage', () => {
     chatApi.blockUser.mockResolvedValue(undefined);
     chatApi.createUserReport.mockResolvedValue('r1');
     chatApi.subscribeToMessages.mockImplementation(
-      (_id: string, callback: (messages: MessageRead[]) => void) => {
-        callback([
+      (
+        _id: string,
+        _callback: (messages: MessageRead[]) => void,
+        options: MessageSubscriptionOptions,
+      ) => {
+        const messages = [
           message('m2', 'Nos vemos el sábado en el observatorio'),
           message('m1', '', {
             attachments: [
@@ -87,7 +92,8 @@ describe('ConversationDetailsPage', () => {
               },
             ],
           }),
-        ]);
+        ];
+        options.onPage?.({ messages, isFromCache: false, oldestCursor: null, hasMore: false });
         return () => undefined;
       },
     );

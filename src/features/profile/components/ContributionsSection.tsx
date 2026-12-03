@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   FileText,
@@ -14,12 +14,12 @@ import {
   createContribution,
   deleteContribution,
   getUserContributions,
-  updateContributionFile,
   type ContributionRead,
   type ContributionType,
 } from '@/features/profile/api';
-import { LIMITS } from '@/shared/lib/firestore/firestoreContract';
-import { uploadContributionFile } from '@/shared/lib/storage';
+import { invalidateSessionResource } from '@/shared/hooks/useSessionResource';
+import { LIMITS, STORAGE_MAX_BYTES } from '@/shared/lib/firestore/firestoreContract';
+import { deleteCollectionFile, uploadContributionFile } from '@/shared/lib/storage';
 import { CATEGORIES } from '@/shared/constants';
 
 const isSafeHttpUrl = (value: string | null | undefined): value is string => {
@@ -70,6 +70,12 @@ export default function ContributionsSection({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
+  const pending = useRef<{
+    id: string;
+    file: File | null;
+    uploaded?: Awaited<ReturnType<typeof uploadContributionFile>>;
+  } | null>(null);
+
   const loadContributions = useCallback(async () => {
     if (!userId) return;
     setLoading(true);
@@ -90,6 +96,7 @@ export default function ContributionsSection({
   }, [loadContributions]);
 
   const resetForm = () => {
+    pending.current = null;
     setTitle('');
     setDescription('');
     setLink('');
@@ -120,38 +127,80 @@ export default function ContributionsSection({
       trimmedLink = `https://${trimmedLink}`;
     }
 
+    if (
+      trimmedLink &&
+      (!isSafeHttpUrl(trimmedLink) || trimmedLink.length > LIMITS.contributions.linkMaxLength)
+    ) {
+      setFormError('Introduce un enlace válido de hasta 500 caracteres.');
+      return;
+    }
+    if (file && file.size >= STORAGE_MAX_BYTES.file) {
+      setFormError('El PDF debe pesar menos de 25 MB.');
+      return;
+    }
+    if (file && file.name.length > 140) {
+      setFormError('El nombre del PDF debe tener como máximo 140 caracteres.');
+      return;
+    }
+
     setFormError(null);
     setIsSubmitting(true);
     try {
-      const contributionId = await createContribution({
-        userId,
-        type,
-        title: trimmedTitle,
-        description: trimmedDescription ? trimmedDescription : null,
-        link: trimmedLink ? trimmedLink : null,
-        categoryId: categoryId ? categoryId : null,
-      });
-
-      if (file) {
-        const uploaded = await uploadContributionFile(file, userId, contributionId, (progress) => {
-          if (progress.totalBytes > 0) {
-            setUploadProgress(Math.round((progress.bytesTransferred / progress.totalBytes) * 100));
-          }
-        });
-        await updateContributionFile(contributionId, {
-          fileUrl: uploaded.url,
-          filePath: uploaded.path,
-          fileName: uploaded.fileName,
-          fileSize: uploaded.size,
-          fileType: uploaded.contentType,
-        });
+      if (!pending.current || pending.current.file !== file) {
+        pending.current = { id: crypto.randomUUID(), file };
       }
-
+      const publication = pending.current;
+      if (file && !publication.uploaded) {
+        publication.uploaded = await uploadContributionFile(
+          file,
+          userId,
+          publication.id,
+          (progress) => {
+            if (progress.totalBytes)
+              setUploadProgress(
+                Math.round((progress.bytesTransferred * 100) / progress.totalBytes),
+              );
+          },
+        );
+      }
+      const uploaded = publication.uploaded;
+      await createContribution(
+        {
+          userId,
+          type,
+          title: trimmedTitle,
+          description: trimmedDescription || null,
+          link: trimmedLink || null,
+          categoryId: categoryId || null,
+        },
+        {
+          id: publication.id,
+          attachment: uploaded && {
+            fileUrl: uploaded.url,
+            filePath: uploaded.path,
+            fileName: uploaded.fileName,
+            fileSize: uploaded.size,
+            fileType: uploaded.contentType,
+          },
+        },
+      );
+      if (categoryId) invalidateSessionResource('category:' + categoryId + ':library:' + userId);
       showToast('Contribución publicada', 'success');
       setIsModalOpen(false);
       resetForm();
       await loadContributions();
     } catch (err) {
+      const code = (err as { code?: string }).code;
+      const uploaded = pending.current?.uploaded;
+      // Only remove an upload when the database definitively rejected the publication.
+      // After an ambiguous network failure the same attachment is reused on retry.
+      if (
+        uploaded &&
+        ['permission-denied', 'invalid-argument', 'VALIDATION_FAILED'].includes(code ?? '')
+      ) {
+        await deleteCollectionFile(uploaded.path).catch(console.warn);
+        pending.current = null;
+      }
       console.error('Error creating contribution:', err);
       setFormError('No se pudo publicar la contribución.');
     } finally {
@@ -164,6 +213,8 @@ export default function ContributionsSection({
     setDeletingId(item.id);
     try {
       await deleteContribution(item.id, item.filePath);
+      if (item.categoryId)
+        invalidateSessionResource('category:' + item.categoryId + ':library:' + userId);
       setItems((prev) => prev.filter((entry) => entry.id !== item.id));
       showToast('Contribución eliminada', 'info');
     } catch (err) {
@@ -285,6 +336,7 @@ export default function ContributionsSection({
           <div
             className="absolute inset-0 bg-black/80 backdrop-blur-sm"
             onClick={() => {
+              if (isSubmitting) return;
               setIsModalOpen(false);
               resetForm();
             }}
@@ -294,6 +346,7 @@ export default function ContributionsSection({
               <h3 className="text-lg font-medium text-white">Nueva contribución</h3>
               <button
                 onClick={() => {
+                  if (isSubmitting) return;
                   setIsModalOpen(false);
                   resetForm();
                 }}
@@ -406,6 +459,7 @@ export default function ContributionsSection({
                 <button
                   type="button"
                   onClick={() => {
+                    if (isSubmitting) return;
                     setIsModalOpen(false);
                     resetForm();
                   }}

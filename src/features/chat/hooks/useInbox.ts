@@ -13,8 +13,6 @@ import { otherMemberOf, placeholderConversation } from '@/features/chat/model/in
 type GroupInfo = { name: string; iconUrl?: string };
 type PersonInfo = { name: string; photoURL: string | null };
 
-const DIRECT_PROFILE_PREFETCH_LIMIT = 50;
-
 export type InboxStatus = 'loading' | 'ready' | 'error';
 
 /**
@@ -29,6 +27,7 @@ export function useInbox(uid: string | null, openConversationId: string | null) 
   const [error, setError] = useState<string | null>(null);
   const [groupInfo, setGroupInfo] = useState<Record<string, GroupInfo>>({});
   const groupInfoRef = useRef<Record<string, GroupInfo>>({});
+  const pendingProfiles = useRef(new Set<string>());
   const [people, setPeople] = useState<Record<string, PersonInfo>>({});
   const [blockState, setBlockState] = useState<{ uid: string; ids: Set<string> | null } | null>(
     null,
@@ -190,13 +189,14 @@ export function useInbox(uid: string | null, openConversationId: string | null) 
     const missing = new Set<string>();
     conversations
       .filter((conv) => conv.type === 'direct')
-      .slice(0, DIRECT_PROFILE_PREFETCH_LIMIT)
       .forEach((conv) => {
         const otherId = otherMemberOf(conv, uid);
-        if (otherId && !people[otherId]) missing.add(otherId);
+        if (otherId && !people[otherId] && !pendingProfiles.current.has(otherId))
+          missing.add(otherId);
       });
 
     missing.forEach((personId) => {
+      pendingProfiles.current.add(personId);
       void (async () => {
         try {
           const profile = await getUserProfile(personId);
@@ -214,6 +214,8 @@ export function useInbox(uid: string | null, openConversationId: string | null) 
           );
         } catch (err) {
           console.error('Error fetching user profile:', err);
+        } finally {
+          pendingProfiles.current.delete(personId);
         }
       })();
     });

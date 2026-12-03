@@ -11,6 +11,7 @@ import { ToastProvider } from '@/shared/ui/Toast';
 const mockUpdateProfile = vi.fn();
 const mockGetUserProfile = vi.fn();
 const mockUpdateUserProfile = vi.fn();
+const mockUploadContributionFile = vi.fn();
 const mockUploadProfilePhoto = vi.fn();
 const mockGetFollowStatus = vi.fn();
 const mockGetAccountVisibilityServer = vi.fn();
@@ -55,7 +56,7 @@ vi.mock('@/shared/lib/firebase', () => ({
 
 vi.mock('@/shared/lib/storage', () => ({
   uploadProfilePhoto: (...args: unknown[]) => mockUploadProfilePhoto(...args),
-  uploadContributionFile: vi.fn(),
+  uploadContributionFile: (...args: unknown[]) => mockUploadContributionFile(...args),
 }));
 
 vi.mock('@/shared/lib/compression', () => ({
@@ -232,6 +233,42 @@ describe('Perfiles y seguidores flows', () => {
         location: null,
       });
     });
+  });
+
+  it('publishes a PDF only after its upload succeeds, including on retry', async () => {
+    mockGetUserContributions.mockResolvedValue([]);
+    mockUploadContributionFile.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+      url: 'https://example.org/plan.pdf',
+      path: 'contributions/me/id/plan.pdf',
+      fileName: 'plan.pdf',
+      size: 4,
+      contentType: 'application/pdf',
+    });
+    const { container } = render(
+      <ToastProvider>
+        <ContributionsSection userId="me" canEdit />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva' }));
+    fireEvent.change(screen.getByPlaceholderText(/Proyecto de investigación/), {
+      target: { value: 'Mi plan' },
+    });
+    fireEvent.change(container.querySelector('input[type=file]')!, {
+      target: { files: [new File(['plan'], 'plan.pdf', { type: 'application/pdf' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Publicar' }));
+    await screen.findByText('No se pudo publicar la contribución.');
+    expect(mockCreateContribution).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Publicar' }));
+    await screen.findByText('Contribución publicada');
+    expect(mockCreateContribution).toHaveBeenCalledTimes(1);
+    expect(mockCreateContribution).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Mi plan' }),
+      expect.objectContaining({
+        id: mockUploadContributionFile.mock.calls[0][2],
+        attachment: expect.objectContaining({ fileName: 'plan.pdf' }),
+      }),
+    );
   });
 
   it('ContributionsSection allows deleting own contribution and filters unsafe URLs', async () => {

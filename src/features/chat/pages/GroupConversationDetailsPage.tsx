@@ -60,7 +60,7 @@ export default function GroupConversationDetailsPage() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [leaving, setLeaving] = useState(false);
   const mute = useConversationMute(groupId ? conversationId : null, uid);
-  const messages = useRecentMessages(groupId ? conversationId : null, uid);
+  const history = useRecentMessages(groupId ? conversationId : null, uid);
 
   // Only group chats have these details.
   useEffect(() => {
@@ -94,7 +94,7 @@ export default function GroupConversationDetailsPage() {
 
   const group = current.group;
   const isOwner = !!uid && group.ownerId === uid;
-  const files = chatFilesOf(messages);
+  const files = chatFilesOf(history.messages);
   const close = () => setSheet(null);
 
   const share = async () => {
@@ -165,7 +165,7 @@ export default function GroupConversationDetailsPage() {
         <ActionRow
           icon={Images}
           label="Fotos y archivos"
-          value={files.length ? String(files.length) : undefined}
+          value={files.length ? String(files.length) + (history.hasMore ? '+' : '') : undefined}
           chevron
           onClick={() => setSheet('files')}
         />
@@ -217,9 +217,14 @@ export default function GroupConversationDetailsPage() {
           }}
         />
       )}
-      {sheet === 'files' && <ChatFilesSheet files={files} onClose={close} />}
+      {sheet === 'files' && <ChatFilesSheet files={files} history={history} onClose={close} />}
       {sheet === 'search' && (
-        <ChatSearchSheet messages={messages} currentUserId={uid} onJump={jumpTo} onClose={close} />
+        <ChatSearchSheet
+          messages={history.messages}
+          currentUserId={uid}
+          onJump={jumpTo}
+          onClose={close}
+        />
       )}
       {sheet === 'clear' && (
         <ConfirmSheet

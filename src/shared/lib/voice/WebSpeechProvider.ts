@@ -245,11 +245,10 @@ export class WebSpeechProvider implements VoiceProvider {
 
     this._currentUtterance = utterance;
 
-    utterance.onstart = () => {
-      this.setState('speaking');
-    };
+    this.setState('speaking');
 
     utterance.onend = () => {
+      if (this._currentUtterance !== utterance) return;
       if (remaining.length > 0) {
         this.speakChunks(remaining);
       } else {
@@ -259,6 +258,7 @@ export class WebSpeechProvider implements VoiceProvider {
     };
 
     utterance.onerror = () => {
+      if (this._currentUtterance !== utterance) return;
       this.setState('idle');
       this._currentUtterance = null;
     };
@@ -268,8 +268,8 @@ export class WebSpeechProvider implements VoiceProvider {
 
   stopSpeaking(): void {
     if (this.synthesis) {
-      this.synthesis.cancel();
       this._currentUtterance = null;
+      this.synthesis.cancel();
       if (this.state === 'speaking') {
         this.setState('idle');
       }

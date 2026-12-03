@@ -55,6 +55,11 @@ export default function ActivityPanel({ feed, requests, onOpenRequests }: Props)
     [feed.items, filter],
   );
 
+  const { hasMore, loadMore } = feed;
+  useEffect(() => {
+    if (filter !== 'all' && !sections.length && hasMore) void loadMore();
+  }, [filter, sections.length, hasMore, loadMore]);
+
   return (
     <div>
       {requests.total > 0 && <RequestsSummary requests={requests} onOpen={onOpenRequests} />}
@@ -108,11 +113,13 @@ export default function ActivityPanel({ feed, requests, onOpenRequests }: Props)
             <Bell size={22} strokeWidth={1.6} />
           </span>
           <p className="text-sm text-neutral-400">
-            {filter !== 'all'
-              ? 'No hay actividad que coincida con tu filtro.'
-              : feed.mentionsOnly
-                ? 'Nadie te ha mencionado todavía.'
-                : 'No hay actividad todavía.'}
+            {feed.hasMore
+              ? 'Hay más actividad por revisar.'
+              : filter !== 'all'
+                ? 'No hay actividad que coincida con tu filtro.'
+                : feed.mentionsOnly
+                  ? 'Nadie te ha mencionado todavía.'
+                  : 'No hay actividad todavía.'}
           </p>
         </div>
       ) : (
@@ -135,7 +142,7 @@ export default function ActivityPanel({ feed, requests, onOpenRequests }: Props)
         ))
       )}
 
-      {feed.hasMore && sections.length > 0 && (
+      {feed.hasMore && (
         <div className="mt-6 flex justify-center">
           <button
             type="button"

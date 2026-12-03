@@ -63,7 +63,7 @@ export default function ConversationDetailsPage() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [busy, setBusy] = useState(false);
   const mute = useConversationMute(isDirect ? conversationId : null, uid);
-  const messages = useRecentMessages(isDirect ? conversationId : null, uid);
+  const history = useRecentMessages(isDirect ? conversationId : null, uid);
 
   // Only direct chats have these details.
   useEffect(() => {
@@ -114,7 +114,7 @@ export default function ConversationDetailsPage() {
 
   const profile = current.profile;
   const name = profile.displayName?.trim() || 'Usuario';
-  const files = chatFilesOf(messages);
+  const files = chatFilesOf(history.messages);
   const close = () => setSheet(null);
 
   const toggleBlock = async () => {
@@ -182,7 +182,7 @@ export default function ConversationDetailsPage() {
         <ActionRow
           icon={Images}
           label="Fotos y archivos"
-          value={files.length ? String(files.length) : undefined}
+          value={files.length ? String(files.length) + (history.hasMore ? '+' : '') : undefined}
           chevron
           onClick={() => setSheet('files')}
         />
@@ -224,9 +224,14 @@ export default function ConversationDetailsPage() {
           }}
         />
       )}
-      {sheet === 'files' && <ChatFilesSheet files={files} onClose={close} />}
+      {sheet === 'files' && <ChatFilesSheet files={files} history={history} onClose={close} />}
       {sheet === 'search' && (
-        <ChatSearchSheet messages={messages} currentUserId={uid} onJump={jumpTo} onClose={close} />
+        <ChatSearchSheet
+          messages={history.messages}
+          currentUserId={uid}
+          onJump={jumpTo}
+          onClose={close}
+        />
       )}
       {sheet === 'clear' && (
         <ConfirmSheet

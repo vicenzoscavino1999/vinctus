@@ -85,6 +85,27 @@ describe('useStories', () => {
     expect(result.current.friendGroups.some((g) => g.ownerId === 'friend_1')).toBe(false);
   });
 
+  it('shows the own story while suggested videos are loading and removes it at expiry', async () => {
+    const story = makeStory('short-lived', 'me', 'Ana');
+    story.expiresAt = new Date(Date.now() + 800);
+    mockGetStoriesForOwners.mockResolvedValue([story]);
+    mockGetFriendIds.mockResolvedValue([]);
+    mockGetFollowingIds.mockResolvedValue([]);
+    mockGetBlockedUsers.mockResolvedValue([]);
+    let finish!: () => void;
+    mockFetchYouTubeShorts.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ items: [] });
+        }),
+    );
+    const { result } = renderHook(() => useStories({ userId: 'me' }));
+    await waitFor(() => expect(result.current.ownGroup?.items[0]?.id).toBe('short-lived'));
+    expect(result.current.loading).toBe(true);
+    await act(async () => finish());
+    await waitFor(() => expect(result.current.ownGroup).toBeNull(), { timeout: 2500 });
+  });
+
   it('expone error cuando fallan historias reales aunque existan Shorts de respaldo', async () => {
     mockGetStoriesForOwners.mockRejectedValue(new Error('network-error'));
     mockGetFriendIds.mockRejectedValue(new Error('network-error'));

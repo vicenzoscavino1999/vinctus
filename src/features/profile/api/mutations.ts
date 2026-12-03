@@ -182,14 +182,17 @@ export const updateUserProfile = async (uid: string, updates: UserProfileUpdate)
   );
 };
 
-export const createContribution = async (input: {
-  userId: string;
-  type: ContributionType;
-  title: string;
-  description?: string | null;
-  link?: string | null;
-  categoryId?: string | null;
-}): Promise<string> => {
+export const createContribution = async (
+  input: {
+    userId: string;
+    type: ContributionType;
+    title: string;
+    description?: string | null;
+    link?: string | null;
+    categoryId?: string | null;
+  },
+  publication?: { id: string; attachment?: Parameters<typeof updateContributionFile>[1] },
+): Promise<string> => {
   const safeInput = validate(createContributionInputSchema, input, { field: 'input' });
   const normalizedInput = {
     ...safeInput,
@@ -198,7 +201,10 @@ export const createContribution = async (input: {
     link: normalizeNullableText(safeInput.link),
     categoryId: normalizeNullableText(safeInput.categoryId),
   };
-  return runWrite('profile.createContribution', () => createContributionRaw(normalizedInput));
+  const id = publication?.id ?? crypto.randomUUID();
+  const attachment =
+    publication?.attachment && validate(updateContributionFileInputSchema, publication.attachment);
+  return createContributionRaw({ ...normalizedInput, id, attachment });
 };
 
 export const updateContributionFile = async (

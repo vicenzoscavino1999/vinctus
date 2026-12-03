@@ -396,6 +396,7 @@ const GroupDetailSession = () => {
         setMembersPanelLastDoc(null);
         setMembersPanelHasMore(false);
       } else {
+        setMembersPanelError(null);
         setMembersPanelLoadingMore(true);
       }
       try {

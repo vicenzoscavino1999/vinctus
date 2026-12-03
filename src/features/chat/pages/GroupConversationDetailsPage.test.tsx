@@ -11,6 +11,7 @@ const chatApi = vi.hoisted(() => ({
   setConversationMute: vi.fn(),
   clearConversationMute: vi.fn(),
   subscribeToMessages: vi.fn(),
+  getBlockedUsers: vi.fn(async () => []),
 }));
 const toast = vi.hoisted(() => vi.fn());
 

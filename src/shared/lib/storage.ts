@@ -355,52 +355,46 @@ export function uploadCollectionFile(
  * Upload contribution file (PDF)
  * Returns Promise with URL, storage path, and file metadata
  */
-export function uploadContributionFile(
+export async function uploadContributionFile(
   file: File,
   userId: string,
   contributionId: string,
   onProgress?: (progress: UploadProgress) => void,
 ): Promise<{ url: string; path: string; fileName: string; contentType: string; size: number }> {
-  return new Promise((resolve, reject) => {
-    const safeName = sanitizeFileName(file.name);
-    const storagePath = STORAGE_PATHS.contributionFile({
-      userId,
-      contributionId,
-      filename: safeName,
-    });
-    const storageRef = ref(storage, storagePath);
-    const uploadTask = uploadBytesResumableWithCache(storageRef, file, 'application/pdf');
-
-    uploadTask.on(
-      'state_changed',
-      (snapshot) => {
-        if (onProgress) {
-          onProgress({
+  const path = STORAGE_PATHS.contributionFile({
+    userId,
+    contributionId,
+    filename: sanitizeFileName(file.name),
+  });
+  const target = ref(storage, path);
+  let url: string;
+  try {
+    // A previous attempt may have stored the bytes but lost the acknowledgement.
+    url = await getDownloadURL(target);
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'storage/object-not-found') throw error;
+    const task = uploadBytesResumableWithCache(target, file, 'application/pdf');
+    await new Promise<void>((resolve, reject) =>
+      task.on(
+        'state_changed',
+        (snapshot) =>
+          onProgress?.({
             bytesTransferred: snapshot.bytesTransferred,
             totalBytes: snapshot.totalBytes,
-          });
-        }
-      },
-      (error) => {
-        console.error('Upload failed:', error);
-        reject(new Error('Error al subir el archivo'));
-      },
-      async () => {
-        try {
-          const url = await getDownloadURL(uploadTask.snapshot.ref);
-          resolve({
-            url,
-            path: uploadTask.snapshot.ref.fullPath,
-            fileName: file.name,
-            contentType: file.type || 'application/pdf',
-            size: file.size,
-          });
-        } catch (error) {
-          reject(error);
-        }
-      },
+          }),
+        reject,
+        resolve,
+      ),
     );
-  });
+    url = await getDownloadURL(target);
+  }
+  return {
+    url,
+    path,
+    fileName: file.name,
+    contentType: file.type || 'application/pdf',
+    size: file.size,
+  };
 }
 
 /**

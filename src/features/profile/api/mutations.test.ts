@@ -125,6 +125,8 @@ describe('profile api mutations', () => {
     ).resolves.toBe('contrib_1');
 
     expect(firestore.createContribution).toHaveBeenCalledWith({
+      id: expect.any(String),
+      attachment: undefined,
       userId: 'user_1',
       type: 'project',
       title: 'Portfolio',

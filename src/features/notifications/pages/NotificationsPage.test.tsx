@@ -364,6 +364,24 @@ describe('NotificationsPage', () => {
     expect(await screen.findByText('Perfil destino')).toBeInTheDocument();
   });
 
+  it('finds a mention beyond a page of likes from the Menciones filter', async () => {
+    notificationsApiMock.getUserActivity
+      .mockResolvedValueOnce({
+        items: [makeActivity({ id: 'like-first', fromUserName: 'Clara' })],
+        hasMore: true,
+        lastDoc: { id: 'page-one' },
+      })
+      .mockResolvedValueOnce({
+        items: [makeActivity({ id: 'mention-older', type: 'mention', fromUserName: 'Alejandra' })],
+        hasMore: false,
+        lastDoc: null,
+      });
+    renderPage();
+    await screen.findByRole('button', { name: 'Cargar más' });
+    fireEvent.click(screen.getByRole('button', { name: 'Menciones' }));
+    expect(await screen.findByRole('article', { name: /Alejandra te mencionó/ })).toBeVisible();
+  });
+
   it('auto-skips blocked-only activity pages and deduplicates overlapping pagination items', async () => {
     const cursor1 = { id: 'c1' };
     const cursor2 = { id: 'c2' };

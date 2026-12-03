@@ -1,30 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useConversationMessages } from './useConversationMessages';
+import { getBlockedUsers } from '@/features/chat/api';
 import { loadClearedConversations } from '@/features/chat/lib/clearedConversations';
-import { subscribeToMessages, type MessageRead } from '@/features/chat/api';
+import { useSessionResource } from '@/shared/hooks/useSessionResource';
 
-/**
- * The conversation's latest messages (the same page the thread opens with), for the details'
- * files and search.
- */
 export function useRecentMessages(conversationId: string | null, uid: string | null) {
-  const key = JSON.stringify([conversationId, uid]);
-  const [state, setState] = useState<{ key: string; messages: MessageRead[] }>({
-    key: '',
-    messages: [],
-  });
-
-  useEffect(() => {
-    if (!conversationId || !uid) return;
-    try {
-      return subscribeToMessages(conversationId, (messages) => setState({ key, messages }));
-    } catch (error) {
-      console.error('Error loading the conversation messages:', error);
-    }
-  }, [conversationId, uid, key]);
-
-  if (state.key !== key || !uid || !conversationId) return [];
-  const clearedAt = loadClearedConversations(uid)[conversationId];
-  return clearedAt
-    ? state.messages.filter((message) => message.createdAt.getTime() > clearedAt)
-    : state.messages;
+  const history = useConversationMessages(conversationId, uid ?? undefined);
+  const blocks = useSessionResource(uid ? 'blocked:' + uid : null, () => getBlockedUsers(uid!));
+  const clearedAt = conversationId && uid ? loadClearedConversations(uid)[conversationId] : null;
+  const blocked = blocks.data;
+  const messages = blocked
+    ? history.messages.filter(
+        (message) =>
+          !blocked.includes(message.senderId) &&
+          (!clearedAt || message.createdAt.getTime() > clearedAt),
+      )
+    : [];
+  return {
+    ...history,
+    messages,
+    ready: history.ready && !!blocks.data,
+    hasMore: history.hasMore && !!blocks.data,
+    error: blocks.error ? 'No se pudieron cargar tus preferencias de privacidad.' : history.error,
+    retry: blocks.error ? blocks.reload : history.retry,
+  };
 }
