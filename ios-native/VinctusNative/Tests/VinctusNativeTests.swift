@@ -112,6 +112,14 @@ final class AIChatHistoryTests: XCTestCase {
     XCTAssertEqual(trimmed.last?.text, "ok")
   }
 
+  func testEmojiRepliesFitTheNextRequestWithoutSplittingAnEmoji() {
+    let text = "x" + String(repeating: "🙂", count: 1500)
+    let history = (0..<10).map { message($0.isMultiple(of: 2) ? "user" : "model", text) }
+    let trimmed = FirebaseAIRepo.trimmedHistory(history)
+    XCTAssertEqual(trimmed.last?.text, "x" + String(repeating: "🙂", count: 999))
+    XCTAssertLessThanOrEqual(trimmed.reduce(0) { $0 + $1.text.utf16.count }, 12000)
+  }
+
   func testClampsOversizedPartsAndDropsOldMessagesBeyondTwelveThousandChars() {
     let oversized = String(repeating: "x", count: 3500)
     let history = [

@@ -261,7 +261,10 @@ final class FirebaseAIRepo: AIRepo {
       let parts: [AIChatMessage.Part] = entry.parts.compactMap { part in
         let trimmed = part.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        return AIChatMessage.Part(text: String(trimmed.prefix(maxMessageLength)))
+        // JavaScript measures the API limit in UTF-16 units. Keep whole Unicode scalars.
+        let units = trimmed.utf16.prefix(maxMessageLength)
+        let splitsPair = units.last.map { (0xD800...0xDBFF).contains($0) } ?? false
+        return AIChatMessage.Part(text: String(decoding: units.dropLast(splitsPair ? 1 : 0), as: UTF16.self))
       }
       guard !parts.isEmpty else { return nil }
       return AIChatMessage(role: entry.role, parts: parts, groupID: entry.groupID)
@@ -270,7 +273,7 @@ final class FirebaseAIRepo: AIRepo {
     var trimmed = Array(normalized.suffix(maxHistoryMessages))
     while !trimmed.isEmpty,
       trimmed.reduce(0, { total, message in
-        total + message.parts.reduce(0) { $0 + $1.text.count }
+        total + message.parts.reduce(0) { $0 + $1.text.utf16.count }
       }) > maxHistoryCharacters
     {
       trimmed.removeFirst()

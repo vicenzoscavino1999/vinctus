@@ -18,7 +18,7 @@ final class AIChatViewModel: ObservableObject {
   }
 
   var trimmedDraftLength: Int {
-    draft.trimmingCharacters(in: .whitespacesAndNewlines).count
+    draft.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count
   }
 
   var isDraftTooLong: Bool {
