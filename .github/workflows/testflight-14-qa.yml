@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   internal-qa:
-    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '7a8c4c51f2f27b55684ade1ba321cac137874c3f'
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '564997690ef943f896f7e54eadb97d4515442554'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     environment: ios-release
@@ -32,10 +32,15 @@ jobs:
             const method = body ? 'POST' : 'GET';
             const iat = Math.floor(Date.now() / 1000);
             const header = encode({alg: 'ES256', kid: keyId, typ: 'JWT'});
-            const payload = encode({
-              iss: issuer, iat, exp: iat + 120, aud: 'appstoreconnect-v1',
-              scope: [method + ' ' + path]
-            });
+            const claims = {iss: issuer, iat, exp: iat + 60, aud: 'appstoreconnect-v1'};
+            // Apple supports the JWT scope field only for GET requests.
+            if (method === 'GET') claims.scope = ['GET ' + path];
+            else if (path !== '/v1/builds/' + encodeURIComponent(build.id) + '/relationships/betaGroups' ||
+                     body.data.length !== 1 || body.data[0].type !== 'betaGroups' ||
+                     body.data[0].id !== matches[0].id) {
+              throw new Error('Unexpected TestFlight operation.');
+            }
+            const payload = encode(claims);
             const unsigned = header + '.' + payload;
             const signature = sign('sha256', Buffer.from(unsigned), {key, dsaEncoding: 'ieee-p1363'});
             const token = unsigned + '.' + signature.toString('base64url');
