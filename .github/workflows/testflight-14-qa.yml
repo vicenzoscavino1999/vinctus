@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   internal-qa:
-    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '9d6230ca6a588737d385ec63d6e4519204e36bb5'
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '7a8c4c51f2f27b55684ade1ba321cac137874c3f'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     environment: ios-release
@@ -47,7 +47,9 @@ jobs:
             if (!response.ok) {
               const error = await response.json().catch(() => ({}));
               const code = error.errors?.[0]?.code || 'UNKNOWN';
-              throw new Error(method + ' ' + path.split('?')[0] + ': ' + response.status + ' ' + code);
+              const detail = String(error.errors?.[0]?.detail || '')
+                .replace(/[a-f0-9-]{20,}/gi, '[id]').replace(/[^a-z A-Z0-9.,:'_/-]/g, '').slice(0, 220);
+              throw new Error(method + ': ' + response.status + ' ' + code + ' ' + detail);
             }
             if (response.status !== 204) return response.json();
           }
@@ -88,7 +90,8 @@ jobs:
           if (await assigned()) {
             console.log('Already assigned to Vinctus QA.');
           } else {
-            await apple(membership, {data: [{type: 'builds', id: build.id}]});
+            const access = '/v1/builds/' + encodeURIComponent(build.id) + '/relationships/betaGroups';
+            await apple(access, {data: [{type: 'betaGroups', id: matches[0].id}]});
             console.log('Apple accepted assignment to Vinctus QA.');
           }
           for (let attempt = 0; attempt < 8; attempt++) {
@@ -97,7 +100,6 @@ jobs:
               const verified = await readBuild();
               if (verified.id === build.id && verified.state === 'IN_BETA_TESTING') {
                 console.log('Verified: Vinctus 1.0.0 (14) is in internal testing with Vinctus QA.');
-                process.exitCode = 0;
                 break;
               }
             }
