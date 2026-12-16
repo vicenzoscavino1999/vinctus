@@ -6,12 +6,12 @@ on:
 permissions: {}
 jobs:
   store-draft:
-    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == 'a00e88a29f33e634781a3bc36b7acfeb5ac85fd3' && github.run_attempt == 1
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '8da6f42c324bfc57c5847e50a867dafea7a9452a' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: ios-release
     steps:
-      - name: Verify ownership and set the iOS draft age questionnaire
+      - name: Read back draft age responses and current territorial ratings
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -31,10 +31,9 @@ jobs:
             return row.id;
           };
           function ensure(ok, message) { if (!ok) throw Error(message); }
-          const allowed = new Set();
           async function apple(path, method = 'GET', data, optional = false) {
             ensure(path.startsWith('/v1/') && !path.includes('..') && !path.includes('://'), 'Invalid path');
-            ensure(method === 'GET' || allowed.has(method+' '+path), 'Write outside draft');
+            ensure(method === 'GET','Read only');
             const iat = Math.floor(Date.now()/1000);
             const head = encode({alg:'ES256',kid:process.env.ASC_KEY_ID.trim(),typ:'JWT'});
             const claims = {iss:process.env.ASC_ISSUER_ID.trim(),iat,exp:iat+95,aud:'appstoreconnect-v1'};
@@ -73,23 +72,11 @@ jobs:
           const version='/v1/appStoreVersions/'+id(draft);
           const detailsPath=version+'/appStoreReviewDetail';
           ensure(draft.attributes.releaseType === 'MANUAL','Draft must use manual release');
-          const details=(await apple(detailsPath)).attributes;
-          const copyright='2026 '+[details.contactFirstName,details.contactLastName].map(x=>x.trim()).join(' ');
-          ensure(createHash('sha256').update(copyright).digest('hex')==='10abae395ec86c11b6fe1ab2953094d9e4b4d334ff87127f60d00f3a3ed1c690','Contact name differs from confirmed owner');
-          ensure(!draft.attributes.copyright || draft.attributes.copyright===copyright,'Existing copyright differs');
-          if(!draft.attributes.copyright){
-            allowed.add('PATCH '+version);
-            await apple(version,'PATCH',{type:'appStoreVersions',id:id(draft),attributes:{copyright}});
-          }
-          const verified=await readDraft();
-          ensure(verified.attributes.releaseType==='MANUAL' && verified.attributes.copyright===copyright,'Copyright could not be verified');
-          console.log('Verified copyright and manual release. Third-party content declaration unchanged.');
+          ensure(!!draft.attributes.copyright, 'Copyright missing');
           const infos=(await apple(base+'/appInfos')).filter(i=>(i.attributes.state||i.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION');
           ensure(infos.length===1,'No single editable app info');
           const infoPath='/v1/appInfos/'+id(infos[0]);
-          const agePath=infoPath+'/ageRatingDeclaration';
-          const age=await apple(agePath);
-          const target='/v1/ageRatingDeclarations/'+id(age);
+          const age=await apple(infoPath+'/ageRatingDeclaration');
           const attributes={
             "advertising": true,
             "alcoholTobaccoOrDrugUseOrReferences": "INFREQUENT",
@@ -118,21 +105,20 @@ jobs:
             "violenceRealisticProlongedGraphicOrSadistic": "NONE",
             "violenceRealistic": "NONE"
           };
-          const changes=Object.keys(attributes).filter(k=>age.attributes[k]!==attributes[k]);
-          if(changes.length){
-            allowed.add('PATCH '+target);
-            await apple(target,'PATCH',{type:'ageRatingDeclarations',id:id(age),attributes});
+          const normal=v=>v==='INFREQUENT_OR_MILD'?'INFREQUENT':v;
+          const differing=Object.keys(attributes).filter(k=>normal(age.attributes[k])!==attributes[k]);
+          for(const [k,v] of Object.entries(attributes))if(v==='INFREQUENT')console.log('Frequency',k,age.attributes[k]);
+          console.log('Age responses checked',Object.keys(attributes).length,'differences',differing);
+          ensure(!differing.length,'Age responses differ');
+          const territories=await apple(infoPath+'/territoryAgeRatings?limit=200&include=territory');
+          console.log('Regional ratings available',territories.length);
+          const counts={};
+          for(const item of territories){
+            const code=item.relationships?.territory?.data?.id;
+            const rating=item.attributes.appStoreAgeRating;
+            if(['PER','MEX','ESP','USA','BRA','AUS'].includes(code))console.log('Rating for',code,rating);
+            counts[rating]=(counts[rating]||0)+1;
           }
-          for(let i=0;i<5;i++){
-            if(i) await wait(4000);
-            const after=await apple(agePath);
-            const differing=Object.keys(attributes).filter(k=>after.attributes[k]!==attributes[k]);
-            const info=await apple(infoPath);
-            const rating=info.attributes.appStoreAgeRating;
-            console.log('iOS age rating',rating,'field differences',differing);
-            if(!differing.length && rating) break;
-            if(i===4)ensure(!differing.length,'Age field verification incomplete');
-          }
-          ensure((await readDraft()).attributes.releaseType==='MANUAL','Check release mode');
-          console.log('Draft only. No review submission or release.');
+          console.log('Regional rating counts',JSON.stringify(counts));
+          console.log('Verified manual release and draft only.');
           NODE
