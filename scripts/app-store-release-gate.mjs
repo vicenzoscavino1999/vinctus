@@ -5,7 +5,6 @@ import path from 'node:path';
 import process from 'node:process';
 
 const rootDir = process.cwd();
-const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const args = new Set(process.argv.slice(2));
 const submitMode = args.has('--submit');
 
@@ -17,10 +16,10 @@ const LEVEL = {
 
 const results = [];
 const defaults = {
-  privacyUrl: 'https://vinctus.app/privacy',
-  termsUrl: 'https://vinctus.app/terms',
-  communityUrl: 'https://vinctus.app/community-guidelines',
-  supportUrl: 'https://vinctus.app/support',
+  privacyUrl: 'https://vinctus.vercel.app/privacy.html',
+  termsUrl: 'https://vinctus.vercel.app/terms.html',
+  communityUrl: 'https://vinctus.vercel.app/community-guidelines.html',
+  supportUrl: 'https://vinctus.vercel.app/support.html',
   supportEmail: 'vicenzoscavino52@gmail.com',
   securityEmail: 'vicenzoscavino52@gmail.com',
 };
@@ -33,11 +32,10 @@ const pass = (message, detail = '') => pushResult(LEVEL.pass, message, detail);
 const warn = (message, detail = '') => pushResult(LEVEL.warn, message, detail);
 const fail = (message, detail = '') => pushResult(LEVEL.fail, message, detail);
 
-const runCommand = (command, commandArgs) => {
-  const child = spawnSync(command, commandArgs, {
+const runScript = (script, ...args) => {
+  const child = spawnSync(process.execPath, [path.join(rootDir, 'scripts', script), ...args], {
     cwd: rootDir,
     stdio: 'inherit',
-    shell: process.platform === 'win32',
   });
   return child.status === null ? 1 : child.status;
 };
@@ -128,23 +126,20 @@ const checkFilePresent = async (relativePath, label) => {
 const main = async () => {
   console.log(`[gate:appstore] mode=${submitMode ? 'submit' : 'baseline'}`);
 
-  const reviewPackageExitCode = runCommand(npmCmd, ['run', 'review:package']);
+  const reviewPackageExitCode = runScript('build-app-review-package.mjs');
   if (reviewPackageExitCode !== 0) {
     fail('Review package generation failed', 'npm run review:package');
   } else {
     pass('Review package generation passed', 'npm run review:package');
   }
 
-  const preflightExitCode = runCommand(npmCmd, [
-    'run',
-    'preflight:appstore',
-    '--',
-    '--skip-url-checks',
-  ]);
+  const option = submitMode ? '--strict' : '--skip-url-checks';
+  const preflightExitCode = runScript('app-store-preflight.mjs', option);
+  const preflightCommand = 'npm run preflight:appstore -- ' + option;
   if (preflightExitCode !== 0) {
-    fail('Preflight command failed', 'npm run preflight:appstore -- --skip-url-checks');
+    fail('Preflight command failed', preflightCommand);
   } else {
-    pass('Preflight command passed', 'npm run preflight:appstore -- --skip-url-checks');
+    pass('Preflight command passed', preflightCommand);
   }
 
   const reviewPackageContent = await checkFilePresent(

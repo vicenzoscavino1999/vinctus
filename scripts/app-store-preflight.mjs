@@ -148,6 +148,11 @@ const run = async () => {
     'docs/trust-safety-sla.md',
   ];
 
+  await checkFileExists(
+    'ios-native/VinctusNative/Resources/PrivacyInfo.xcprivacy',
+    'iOS privacy manifest',
+  );
+
   const requiredPublicPages = [
     'public/privacy.html',
     'public/terms.html',
@@ -190,11 +195,7 @@ const run = async () => {
     /getAccountDeletionStatus/,
     'Delete account status callable',
   );
-  await checkContains(
-    'functions/src/index.ts',
-    /onReportCreatedQueue/,
-    'Moderation queue trigger',
-  );
+  await checkContains('functions/src/index.ts', /onReportCreatedQueue/, 'Moderation queue trigger');
   await checkContains('api/chat.ts', /hasServerAIConsent/, 'AI consent enforcement in chat API');
   await checkContains(
     'functions/src/arena/createDebate.ts',
@@ -250,14 +251,22 @@ const run = async () => {
   }
 
   const legalUrls = {
-    privacy: getEnvValue(envMap, 'VITE_PRIVACY_POLICY_URL', 'https://vinctus.app/privacy'),
-    terms: getEnvValue(envMap, 'VITE_TERMS_OF_SERVICE_URL', 'https://vinctus.app/terms'),
+    privacy: getEnvValue(
+      envMap,
+      'VITE_PRIVACY_POLICY_URL',
+      'https://vinctus.vercel.app/privacy.html',
+    ),
+    terms: getEnvValue(
+      envMap,
+      'VITE_TERMS_OF_SERVICE_URL',
+      'https://vinctus.vercel.app/terms.html',
+    ),
     community: getEnvValue(
       envMap,
       'VITE_COMMUNITY_GUIDELINES_URL',
-      'https://vinctus.app/community-guidelines',
+      'https://vinctus.vercel.app/community-guidelines.html',
     ),
-    support: getEnvValue(envMap, 'VITE_SUPPORT_URL', 'https://vinctus.app/support'),
+    support: getEnvValue(envMap, 'VITE_SUPPORT_URL', 'https://vinctus.vercel.app/support.html'),
   };
 
   const supportEmail = getEnvValue(envMap, 'VITE_SUPPORT_EMAIL', 'vicenzoscavino52@gmail.com');

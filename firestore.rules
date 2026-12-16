@@ -1293,7 +1293,8 @@ service cloud.firestore {
       allow read: if canReadEventData(resource.data, eventId);
       allow create: if isAuthenticated() && isValidEventCreate();
       allow update: if isValidEventUpdate();
-      allow delete: if isAuthenticated() && resource.data.createdBy == request.auth.uid;
+      // A retried deletion can arrive after the first request removed the event.
+      allow delete: if isAuthenticated() && (resource == null || resource.data.createdBy == request.auth.uid);
 
       match /attendees/{uid} {
         allow read: if isAuthenticated() && canReadEventData(get(/databases/$(database)/documents/events/$(eventId)).data, eventId);
