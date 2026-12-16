@@ -8,10 +8,11 @@ const SECTIONS: LegalSection[] = [
     title: 'Datos que recopilamos',
     body: (
       <p>
-        Recopilamos datos de cuenta (correo, uid, nombre de perfil), contenido que publicas o envías
-        (incluyendo mensajes, notas de voz y archivos adjuntos), metadatos de uso y registros
-        técnicos de seguridad necesarios para operar Vinctus. No vendemos tus datos ni rastreamos tu
-        actividad en otras apps.
+        Guardamos el nombre, el correo y el identificador de tu cuenta. Si tu proveedor facilita un
+        teléfono asociado a tu cuenta, podemos guardarlo en tu perfil privado. También guardamos lo
+        que compartes, como tu ciudad, publicaciones, mensajes, notas de voz, archivos y lugares de
+        encuentro, así como tus conexiones, reacciones y registros técnicos de seguridad. No
+        vendemos tus datos ni rastreamos tu actividad en otras apps.
       </p>
     ),
   },
@@ -21,8 +22,10 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         Usamos los datos para autenticación, funcionamiento de la red social, prevención de abuso,
-        moderación, soporte y mejora operativa. En iPhone solo pedimos acceso al micrófono cuando
-        grabas una nota de voz y a tus fotos cuando eliges adjuntarlas.
+        moderación y soporte. Usamos tus intereses para sugerir grupos y, si activas los avisos,
+        asociamos a tu cuenta un identificador del dispositivo para entregarlos. En iPhone solo
+        pedimos acceso al micrófono cuando grabas una nota de voz y a tus fotos cuando eliges
+        adjuntarlas.
       </p>
     ),
   },
@@ -30,10 +33,26 @@ const SECTIONS: LegalSection[] = [
     id: 'proveedores',
     title: 'Proveedores externos',
     body: (
-      <p>
-        Operamos sobre Google Firebase y Vercel para autenticación, base de datos, almacenamiento y
-        APIs. {LEGAL_COPY.aiDisclosure}
-      </p>
+      <>
+        <p>
+          Usamos Firebase y Vercel para el acceso a la cuenta, el almacenamiento y los servicios de
+          la app. Apple y Firebase entregan los avisos del iPhone. Al abrir un mapa, el proveedor
+          puede recibir el nombre o la dirección del encuentro. Google y Firebase pueden recopilar
+          datos técnicos y de diagnóstico. Google puede vincular datos de uso a los identificadores
+          de usuario y dispositivo para analizar su servicio de inicio de sesión.{' '}
+          {LEGAL_COPY.aiDisclosure}
+        </p>
+        <p>
+          Usamos los servicios de la API de YouTube para buscar y mostrar videos. Al cargar el
+          reproductor, YouTube recibe datos de conexión y el identificador del video. Puede usar
+          cookies o tecnologías similares. En el modo de privacidad mejorada que usamos, los
+          anuncios que pueda mostrar el reproductor no se personalizan. Consulta la{' '}
+          <a className={legalLinkClass} href="https://policies.google.com/privacy">
+            Política de Privacidad de Google
+          </a>
+          .
+        </p>
+      </>
     ),
   },
   {

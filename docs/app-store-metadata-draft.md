@@ -57,4 +57,4 @@ social network,groups,interests,chat,contacts,meetups,collaboration,communities,
 
 [Notas para el equipo de revisión](app-review-notes-draft.md) · [Datos y edad](app-store-privacy-age-rating-draft.md)
 
-Las credenciales se introducen exclusivamente en los campos privados de acceso de App Store Connect. El titular debe validar el nombre y el año del copyright, los derechos sobre contenido de terceros y las declaraciones de cada territorio.
+Las credenciales se introducen exclusivamente en los campos privados de acceso de App Store Connect. El titular confirmó el nombre y el año del copyright. Falta comprobar los derechos sobre contenido de terceros y las declaraciones de cada territorio.
