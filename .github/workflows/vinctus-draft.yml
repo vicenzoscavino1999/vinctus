@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   store-draft:
-    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == 'aa468f0a1c824cae9b2d7f6efb77eeb701031d41' && github.run_attempt == 1
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '66eb4d9d6909bbc54783ab59f97cc20057b43d05' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: ios-release
@@ -16,6 +16,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          PROTECTED_REVIEW: ${{ secrets.VINCTUS_DRAFT_301C_REVIEW }}
         shell: bash
         run: |
           node --input-type=module <<'NODE'
@@ -76,27 +77,50 @@ jobs:
           const locTag=loc=>{ensure(/^[A-Za-z-]{2,12}$/.test(loc),'Unrecognized locale');return loc;};
           const missing=(obj,keys)=>keys.filter(k=>!obj?.[k]?.toString().trim());
           console.log('Verified Vinctus iOS draft',locTag(primary));
-          if(draft.attributes.releaseType==='AFTER_APPROVAL'){
-            allowed.add('PATCH '+version);
-            await apple(version,'PATCH',{type:'appStoreVersions',id:id(draft),attributes:{releaseType:'MANUAL'}});
+
+          ensure(draft.attributes.releaseType==='MANUAL' && primary==='es-MX' && draft.attributes.versionString==='1.0','Draft changed');
+          const values=JSON.parse(process.env.PROTECTED_REVIEW);
+          delete process.env.PROTECTED_REVIEW;
+          const keys=['contactPhone','contactFirstName','contactLastName','contactEmail','demoAccountName','demoAccountPassword'];
+          ensure(Object.keys(values).length===keys.length && keys.every(k=>typeof values[k]==='string' && values[k].length>1 && !/[\r\n]/.test(values[k])),'Review input not recognized');
+          ensure(/^\+519\d{8}$/.test(values.contactPhone) && /^vinctus\.reviewer_[a-f0-9]{16}@example\.com$/.test(values.demoAccountName) && values.demoAccountPassword.length>28 && values.contactEmail.includes('@'),'Review format');
+          const notes="Use the email and password in the Sign-In Information fields. Choose “Ingresar” and accept the terms on the first sign-in. No verification code is required for this account. If the welcome appears, select at least two interests and continue. Joining groups is optional.\n\n• Open Descubrir to browse posts. Tap a post to read comments. The options menu includes the reporting action.\n• In Buscar, open a profile to find the report and block controls. Manage blocked users in Perfil → Ajustes → Usuarios bloqueados.\n• Open Conexiones to explore collaborations and encounters. If no upcoming encounters are scheduled, the section displays an empty state.\n• In Perfil → Ajustes, use Cuenta privada to control who can see your posts. The legal and support links are in Legal y soporte.\n• AI features are optional. You can grant or withdraw consent in Perfil → Ajustes → IA. Messages are sent to external AI providers only after opt-in.\n• To delete the account, go to Perfil → Ajustes → Zona de riesgo. Enter ELIMINAR, tap Solicitar eliminación de cuenta and confirm. This permanently deletes the account.\n\nFor support and reports, visit https://vinctus.vercel.app/support.html";
+          const desired={...values,demoAccountRequired:true,notes};
+          const matches=d=>d && d.attributes.demoAccountRequired===true && keys.slice(0,-1).every(k=>k==='contactPhone' ? d.attributes[k]?.replace(/[ ()-]/g,'')===desired[k] : d.attributes[k]===desired[k]) && d.attributes.notes?.replace(/\r\n/g,'\n').trim()===notes.trim();
+          const existing=await apple(detailsPath,'GET',undefined,true);
+          if(!existing){
+            const path='/v1/appStoreReviewDetails';
+            allowed.add('POST '+path);
+            await apple(path,'POST',{type:'appStoreReviewDetails',attributes:desired,relationships:{appStoreVersion:{data:{type:'appStoreVersions',id:id(draft)}}}});
           }
-          const checked=await readDraft();
-          console.log('Release mode',checked.attributes.releaseType,'copyright present',!!checked.attributes.copyright,'rights set',!!app.attributes.contentRightsDeclaration);
-          const detail=await apple(detailsPath,'GET',undefined,true);
-          console.log('Review detail present',!!detail,'missing fields',missing(detail?.attributes,['contactPhone','contactEmail','contactFirstName','contactLastName','demoAccountName','notes']));
-          const locs=await apple(vLocs);
-          for(const l of locs){
-            console.log('Version',locTag(l.attributes.locale),'missing',missing(l.attributes,['description','keywords','promotionalText','supportUrl']));
-            const sets=await apple('/v1/appStoreVersionLocalizations/'+id(l)+'/appScreenshotSets');
-            console.log('Screenshot sets',sets.map(s=>s.attributes.screenshotDisplayType));
+          ensure(matches(await apple(detailsPath)),'Review fields not confirmed');
+          console.log('Verified contact phone, name, email, reviewer name, sign-in requirement and review notes via Apple');
+
+          const listing={"es":{"name":"Vinctus","subtitle":"Comunidades y proyectos","promotionalText":"Encuentra personas con tus mismos intereses. Únete a un grupo, propón una colaboración u organiza el próximo encuentro.","description":"¿Te gustaría observar las estrellas con otras personas, encontrar músicos para un proyecto o conversar sobre el último libro que leíste? En Vinctus puedes empezar por un tema y conocer a quienes comparten tu curiosidad.\n\nExplora grupos y publicaciones, comparte historias y guarda lo que quieras volver a consultar en colecciones. Cuando una idea tome forma, publica una propuesta en Conexiones o crea un encuentro con fecha, lugar y cupos.\n\nPuedes conversar por mensajes directos o en grupo, enviar notas de voz y compartir archivos. Tú eliges si tu cuenta es privada, si apareces en las búsquedas y quién puede escribirte. También puedes denunciar contenido y bloquear cuentas desde la app.\n\nSi quieres explorar una pregunta, usa el chat con IA o compara argumentos en Arena IA. Estas funciones son opcionales y requieren tu permiso.","keywords":"red social,grupos,intereses,chat,contactos,eventos,colaboraciones,comunidades,debates","supportUrl":"https://vinctus.vercel.app/support.html","privacyPolicyUrl":"https://vinctus.vercel.app/privacy.html"}};
+          const versionFields = ['description','keywords','promotionalText','supportUrl'];
+          const infoFields=['privacyPolicyUrl'];
+          async function fill(row,type,where,data,keys) {
+            ensure(row.type===type && row.attributes.locale===primary,'Localization changed');
+            const attrs=Object.fromEntries(missing(row.attributes,keys).map(k=>[k,data[k]]));
+            const path='/v1/'+type+'/'+id(row);
+            if(Object.keys(attrs).length){
+              allowed.add('PATCH '+path);
+              await apple(path,'PATCH',{type,id:id(row),attributes:attrs});
+            }
+            const saved=(await apple(where)).find(r=>id(r)===id(row));
+            ensure(saved && !missing(saved.attributes,keys).length && Object.keys(attrs).every(k=>saved.attributes[k]?.replace(/\r\n/g,'\n')===attrs[k]),'Listing details could not be verified');
+            console.log('Metadata verified',type,primary,keys.join(', '));
           }
-          for(const info of await apple(base+'/appInfos')){
-            console.log('App info',info.attributes.state || info.attributes.appStoreState);
-            if((info.attributes.state||info.attributes.appStoreState)!=='PREPARE_FOR_SUBMISSION')continue;
-            const path='/v1/appInfos/'+id(info);
-            for(const l of await apple(path+'/appInfoLocalizations'))console.log('Info',locTag(l.attributes.locale),'missing',missing(l.attributes,['name','subtitle','privacyPolicyUrl']));
-            const age=await apple(path+'/ageRatingDeclaration','GET',undefined,true);
-            if(age) console.log('Age, unset fields',Object.entries(age.attributes).filter(([k,v])=>v==null).map(([k])=>k));
-          }
-          console.log('Draft check completed');
+          const versions=(await apple(vLocs)).filter(l=>l.attributes.locale===primary);
+          ensure(versions.length===1,'No unique primary language');
+          await fill(versions[0],'appStoreVersionLocalizations',vLocs,listing.es,versionFields);
+          const infos=(await apple(base+'/appInfos')).filter(i=>(i.attributes.state||i.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION');
+          ensure(infos.length===1,'Unexpected app info');
+          const iPath='/v1/appInfos/'+id(infos[0])+'/appInfoLocalizations';
+          const infoLocs=(await apple(iPath)).filter(l=>l.attributes.locale===primary);
+          ensure(infoLocs.length===1,'Unexpected primary info');
+          await fill(infoLocs[0],'appInfoLocalizations',iPath,listing.es,infoFields);
+          ensure((await readDraft()).attributes.releaseType==='MANUAL','Release mode changed');
+          console.log('Manual release and draft state confirmed');
+
           NODE
