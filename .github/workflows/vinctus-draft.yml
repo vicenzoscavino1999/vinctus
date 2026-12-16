@@ -6,17 +6,47 @@ on:
 permissions: {}
 jobs:
   store-draft:
-    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '66eb4d9d6909bbc54783ab59f97cc20057b43d05' && github.run_attempt == 1
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '937b74beec30d8b1e79778d9ae4bdee012b68e2f' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: ios-release
     steps:
+      - name: Check original iPhone screenshots before accessing Apple
+        shell: bash
+        run: |
+          if ! /usr/bin/python3 -I -c 'from PIL import Image' 2>/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq python3-pil
+          fi
+          /usr/bin/python3 -I <<'PY'
+          from pathlib import Path
+          import os, io, hashlib, urllib.request
+          from PIL import Image
+          out=Path(os.environ['RUNNER_TEMP']) / 'captures'
+          out.mkdir(exist_ok=True)
+          names=["04-discover","14-connections","10-group","05-messages","09b-post-detail","19-ai-chat","15-notifications"]
+          output=["01-descubrir","02-colaboraciones","03-grupos","04-mensajes","05-publicaciones","06-chat-ia","07-avisos"]
+          hashes={"814874d2fbb0cd623c147dd9a773829aa6b81d36":["f4c68357faddcb3e5826a5d5a3300c2be8632bcd70d3837182d7719b0c0f442b","2c3874857681f429d9a06f2f211c9e01dbb99018529a462c2b658b0638517b1f","b7022f6e8646dfc372513f564f60dfb92fce2e3ff2a3ef547ebc124e0adb22df","5adf5119482dfbe1b461359180f5f998747e649cc91be9a2a3a927045ec6863a","c82df918e83bda9c0065cd36a968084312ccab23c16d8463a5de3af6ef73cacb","7d0651a663aecfac5d3759709c02e73b5d4738c172a22d0e66823ac9ffade013","a58ea752b9325fdf2f44d47c80ecb9b434d239e7c7d849a37598296fa04900e9"],"c821d490f7c13969aac99433926afc05f64abfe2":["906e707d19b6d449630dc8be7e19d48ee8f35055613fe1f790e2fd3507830064","884cdcb3ccb97c2be341f217836ae118d39a0474a39f7c5b5fc9ffd3ae8e497d","1b6b7683e4e47712c91c12b1971e266d16042845adc7ad839897589a16e043e3","08a499d6b15bea55876d9e6e07e278843f531dc4d94c980060d1ee2bcccae31f","f4fa5e54d41cc5e2d99d6205dbbedff2b18386f02be937273c8533d97b7e5127","e7dad1f4832e768b415f22bbe48b5767f7c866de2b833a39b798813fa5b5233f","783949491f31e5bf10efc352ffd532245fd9316bf7c1c4ca6f33dc1a807cdf6a"]}
+          for (rev, checks), (key,w,h) in zip(hashes.items(),[["APP_IPHONE_67",1320,2868],["APP_IPHONE_61",1206,2622]]):
+              for tag, name, sha in zip(names, output, checks):
+                  uri='https://raw.githubusercontent.com/vicenzoscavino1999/vinctus/'+rev+'/'+tag+'.png'
+                  with urllib.request.urlopen(uri,timeout=25) as resp:
+                      data=resp.read()
+                  if hashlib.sha256(data).hexdigest()!=sha: raise ValueError('Unverified screenshot')
+                  with Image.open(io.BytesIO(data)) as image:
+                      if image.size!=(w,h): raise ValueError('Wrong resolution')
+                      rgb=image.convert('RGB')
+                      dest=out/(key+'-'+name+'.png')
+                      rgb.save(dest,format='PNG')
+                      with Image.open(dest) as check:
+                          if check.mode!='RGB' or check.tobytes()!=rgb.tobytes(): raise ValueError('RGB mismatch')
+              print('Verified seven simulator captures',w,h)
+          PY
       - name: Prepare only the existing iOS draft
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          PROTECTED_REVIEW: ${{ secrets.VINCTUS_DRAFT_301C_REVIEW }}
         shell: bash
         run: |
           node --input-type=module <<'NODE'
@@ -79,48 +109,77 @@ jobs:
           console.log('Verified Vinctus iOS draft',locTag(primary));
 
           ensure(draft.attributes.releaseType==='MANUAL' && primary==='es-MX' && draft.attributes.versionString==='1.0','Draft changed');
-          const values=JSON.parse(process.env.PROTECTED_REVIEW);
-          delete process.env.PROTECTED_REVIEW;
-          const keys=['contactPhone','contactFirstName','contactLastName','contactEmail','demoAccountName','demoAccountPassword'];
-          ensure(Object.keys(values).length===keys.length && keys.every(k=>typeof values[k]==='string' && values[k].length>1 && !/[\r\n]/.test(values[k])),'Review input not recognized');
-          ensure(/^\+519\d{8}$/.test(values.contactPhone) && /^vinctus\.reviewer_[a-f0-9]{16}@example\.com$/.test(values.demoAccountName) && values.demoAccountPassword.length>28 && values.contactEmail.includes('@'),'Review format');
-          const notes="Use the email and password in the Sign-In Information fields. Choose “Ingresar” and accept the terms on the first sign-in. No verification code is required for this account. If the welcome appears, select at least two interests and continue. Joining groups is optional.\n\n• Open Descubrir to browse posts. Tap a post to read comments. The options menu includes the reporting action.\n• In Buscar, open a profile to find the report and block controls. Manage blocked users in Perfil → Ajustes → Usuarios bloqueados.\n• Open Conexiones to explore collaborations and encounters. If no upcoming encounters are scheduled, the section displays an empty state.\n• In Perfil → Ajustes, use Cuenta privada to control who can see your posts. The legal and support links are in Legal y soporte.\n• AI features are optional. You can grant or withdraw consent in Perfil → Ajustes → IA. Messages are sent to external AI providers only after opt-in.\n• To delete the account, go to Perfil → Ajustes → Zona de riesgo. Enter ELIMINAR, tap Solicitar eliminación de cuenta and confirm. This permanently deletes the account.\n\nFor support and reports, visit https://vinctus.vercel.app/support.html";
-          const desired={...values,demoAccountRequired:true,notes};
-          const matches=d=>d && d.attributes.demoAccountRequired===true && keys.slice(0,-1).every(k=>k==='contactPhone' ? d.attributes[k]?.replace(/[ ()-]/g,'')===desired[k] : d.attributes[k]===desired[k]) && d.attributes.notes?.replace(/\r\n/g,'\n').trim()===notes.trim();
-          const existing=await apple(detailsPath,'GET',undefined,true);
-          if(!existing){
-            const path='/v1/appStoreReviewDetails';
+          const locs=(await apple(vLocs)).filter(l=>l.attributes.locale===primary);
+          ensure(locs.length===1,'Unexpected language');
+          const loc=locs[0];
+          const setsPath='/v1/appStoreVersionLocalizations/'+id(loc)+'/appScreenshotSets';
+          const names=["01-descubrir","02-colaboraciones","03-grupos","04-mensajes","05-publicaciones","06-chat-ia","07-avisos"];
+          const devices=[["APP_IPHONE_67",1320,2868],["APP_IPHONE_61",1206,2622]];
+          async function post(type,attrs,parentKey,parent){
+            const path='/v1/'+type;
             allowed.add('POST '+path);
-            await apple(path,'POST',{type:'appStoreReviewDetails',attributes:desired,relationships:{appStoreVersion:{data:{type:'appStoreVersions',id:id(draft)}}}});
+            return apple(path,'POST',{type,attributes:attrs,relationships:{[parentKey]:{data:{type:parent.type,id:id(parent)}}}});
           }
-          ensure(matches(await apple(detailsPath)),'Review fields not confirmed');
-          console.log('Verified contact phone, name, email, reviewer name, sign-in requirement and review notes via Apple');
-
-          const listing={"es":{"name":"Vinctus","subtitle":"Comunidades y proyectos","promotionalText":"Encuentra personas con tus mismos intereses. Únete a un grupo, propón una colaboración u organiza el próximo encuentro.","description":"¿Te gustaría observar las estrellas con otras personas, encontrar músicos para un proyecto o conversar sobre el último libro que leíste? En Vinctus puedes empezar por un tema y conocer a quienes comparten tu curiosidad.\n\nExplora grupos y publicaciones, comparte historias y guarda lo que quieras volver a consultar en colecciones. Cuando una idea tome forma, publica una propuesta en Conexiones o crea un encuentro con fecha, lugar y cupos.\n\nPuedes conversar por mensajes directos o en grupo, enviar notas de voz y compartir archivos. Tú eliges si tu cuenta es privada, si apareces en las búsquedas y quién puede escribirte. También puedes denunciar contenido y bloquear cuentas desde la app.\n\nSi quieres explorar una pregunta, usa el chat con IA o compara argumentos en Arena IA. Estas funciones son opcionales y requieren tu permiso.","keywords":"red social,grupos,intereses,chat,contactos,eventos,colaboraciones,comunidades,debates","supportUrl":"https://vinctus.vercel.app/support.html","privacyPolicyUrl":"https://vinctus.vercel.app/privacy.html"}};
-          const versionFields = ['description','keywords','promotionalText','supportUrl'];
-          const infoFields=['privacyPolicyUrl'];
-          async function fill(row,type,where,data,keys) {
-            ensure(row.type===type && row.attributes.locale===primary,'Localization changed');
-            const attrs=Object.fromEntries(missing(row.attributes,keys).map(k=>[k,data[k]]));
-            const path='/v1/'+type+'/'+id(row);
-            if(Object.keys(attrs).length){
-              allowed.add('PATCH '+path);
-              await apple(path,'PATCH',{type,id:id(row),attributes:attrs});
+          async function put(op,file) {
+            const target=new URL(op.url);
+            ensure(target.protocol==='https:' && (target.hostname.endsWith('.apple.com')||target.hostname.endsWith('.icloud.com')||target.hostname.endsWith('.mzstatic.com')),'Unexpected Apple storage host');
+            ensure(op.method==='PUT' && Number.isInteger(op.offset) && Number.isInteger(op.length) && op.length>0 && op.offset>=0 && op.offset+op.length<=file.length,'Invalid upload instructions');
+            let response;
+            try {
+              response=await fetch(target,{method:'PUT',redirect:'error',headers:Object.fromEntries(op.requestHeaders.map(h=>[h.name,h.value])),body:file.subarray(op.offset,op.offset+op.length),signal:AbortSignal.timeout(45000)});
+            }catch{throw Error('Upload connection interrupted')}
+            ensure(response.ok,'Image transfer failed '+response.status);
+          }
+          function signature(file){return createHash('md5').update(file).digest('hex');}
+          async function reserveAndUpload(set,existing,item){
+            const {fileName,file,md5}=item;
+            let shot=existing.find(x=>x.attributes.fileName===fileName);
+            if(!shot) shot=await post('appScreenshots',{fileName,fileSize:file.length},'appScreenshotSet',set);
+            const p='/v1/appScreenshots/'+id(shot);
+            if(shot.attributes.assetDeliveryState.state==='AWAITING_UPLOAD'){
+              if(!shot.attributes.uploadOperations?.length)shot=await apple(p);
+              ensure(shot.attributes.fileSize===file.length && shot.attributes.uploadOperations?.length,'Invalid reservation');
+              for(const op of shot.attributes.uploadOperations) await put(op,file);
+              allowed.add('PATCH '+p);
+              await apple(p,'PATCH',{type:'appScreenshots',id:id(shot),attributes:{uploaded:true,sourceFileChecksum:md5}});
+            }else{
+              ensure(shot.attributes.sourceFileChecksum===md5,'Preserve existing image');
             }
-            const saved=(await apple(where)).find(r=>id(r)===id(row));
-            ensure(saved && !missing(saved.attributes,keys).length && Object.keys(attrs).every(k=>saved.attributes[k]?.replace(/\r\n/g,'\n')===attrs[k]),'Listing details could not be verified');
-            console.log('Metadata verified',type,primary,keys.join(', '));
+            console.log('Asset prepared',fileName);
           }
-          const versions=(await apple(vLocs)).filter(l=>l.attributes.locale===primary);
-          ensure(versions.length===1,'No unique primary language');
-          await fill(versions[0],'appStoreVersionLocalizations',vLocs,listing.es,versionFields);
-          const infos=(await apple(base+'/appInfos')).filter(i=>(i.attributes.state||i.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION');
-          ensure(infos.length===1,'Unexpected app info');
-          const iPath='/v1/appInfos/'+id(infos[0])+'/appInfoLocalizations';
-          const infoLocs=(await apple(iPath)).filter(l=>l.attributes.locale===primary);
-          ensure(infoLocs.length===1,'Unexpected primary info');
-          await fill(infoLocs[0],'appInfoLocalizations',iPath,listing.es,infoFields);
-          ensure((await readDraft()).attributes.releaseType==='MANUAL','Release mode changed');
-          console.log('Manual release and draft state confirmed');
+          async function pictures([device,width,height]){
+            const files=names.map(n=>{
+              const fileName=n+'.png';
+              const file=fs.readFileSync(process.env.RUNNER_TEMP+'/captures/'+device+'-'+fileName);
+              ensure(file[25]===2 && file.readUInt32BE(16)===width && file.readUInt32BE(20)===height,'Wrong iPhone export');
+              return {fileName,file,md5:signature(file)};
+            });
+            let set=(await apple(setsPath)).find(s=>s.attributes.screenshotDisplayType===device);
+            if(!set)set=await post('appScreenshotSets',{screenshotDisplayType:device},'appStoreVersionLocalization',loc);
+            const entries='/v1/appScreenshotSets/'+id(set)+'/appScreenshots';
+            const existing=await apple(entries);
+            ensure(existing.every((s,i)=>s.attributes.fileName===files[i]?.fileName),'Preserve unexpected existing screenshots');
+            for(const item of files)await reserveAndUpload(set,existing,item);
+            for(let k=0;k<24;k++){
+              const listed=await apple(entries);
+              const failed=listed.find(s=>s.attributes.assetDeliveryState?.state==='FAILED');
+              if(failed) {
+                console.log('Failed asset code',failed.attributes.assetDeliveryState.errors?.map(e=>String(e.code).replace(/[^a-zA-Z0-9._-]/g,'').slice(0,65)));
+                throw Error('Apple processing failed');
+              }
+              if(listed.length===files.length && listed.every(s=>s.attributes.assetDeliveryState?.state==='COMPLETE')){
+                ensure(listed.every((s,i)=>s.attributes.fileName===files[i].fileName && s.attributes.sourceFileChecksum===files[i].md5),'Image order or checksum mismatch');
+                console.log('Verified seven screenshots',device,'COMPLETE with correct order and checksums');
+                return;
+              }
+              await wait(4000);
+            }
+            throw Error('Processing incomplete');
+          }
+          for (const device of devices)await pictures(device);
+          const v=await readDraft();
+          const details=await apple(detailsPath);
+          ensure(v.attributes.releaseType==='MANUAL'&&details?.attributes.contactPhone&&details.attributes.demoAccountRequired,'Recheck the draft');
+          console.log('Confirmed draft, manual release and private review details');
 
           NODE
