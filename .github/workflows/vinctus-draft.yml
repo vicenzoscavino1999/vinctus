@@ -1,0 +1,138 @@
+name: Vinctus private App Store draft
+on:
+  push:
+    branches: [fix/ios-conversations]
+    paths: [.github/workflows/vinctus-draft.yml]
+permissions: {}
+jobs:
+  store-draft:
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == 'a00e88a29f33e634781a3bc36b7acfeb5ac85fd3' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ios-release
+    steps:
+      - name: Verify ownership and set the iOS draft age questionnaire
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {sign, createHash} from 'node:crypto';
+          import {setTimeout as wait} from 'node:timers/promises';
+
+
+          const appId = '6759394348';
+          const base = '/v1/apps/' + appId;
+          const encode = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+          const id = row => {
+            if (!/^[a-zA-Z0-9-]{1,90}$/.test(row?.id || '')) throw Error('Invalid resource ID');
+            return row.id;
+          };
+          function ensure(ok, message) { if (!ok) throw Error(message); }
+          const allowed = new Set();
+          async function apple(path, method = 'GET', data, optional = false) {
+            ensure(path.startsWith('/v1/') && !path.includes('..') && !path.includes('://'), 'Invalid path');
+            ensure(method === 'GET' || allowed.has(method+' '+path), 'Write outside draft');
+            const iat = Math.floor(Date.now()/1000);
+            const head = encode({alg:'ES256',kid:process.env.ASC_KEY_ID.trim(),typ:'JWT'});
+            const claims = {iss:process.env.ASC_ISSUER_ID.trim(),iat,exp:iat+95,aud:'appstoreconnect-v1'};
+            if (method==='GET') claims.scope = ['GET '+path];
+            const unsigned = head+'.'+encode(claims);
+            const token = unsigned+'.'+sign('sha256', Buffer.from(unsigned), {key:process.env.ASC_PRIVATE_KEY,dsaEncoding:'ieee-p1363'}).toString('base64url');
+            const res = await fetch('https://api.appstoreconnect.apple.com'+path,{
+              method, redirect:'error', signal:AbortSignal.timeout(23000),
+              headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+              body: data ? JSON.stringify({data}) : undefined
+            });
+            if (!res.ok) {
+              if (optional && res.status===404) return null;
+              const {errors=[]}=await res.json().catch(()=>({}));
+              const codes=errors.map(e=>[e.code,e.source?.pointer].join(' ').replace(/[^A-Za-z/._ ]/g,'').slice(0,115));
+              console.log('Apple',method,path.split('/')[2],res.status,codes);
+              throw Error('Apple could not confirm this operation');
+            }
+            if (res.status===204) return;
+            const result=await res.json();
+            ensure(!result.links?.next,'Unexpected pagination');
+            return result.data;
+          }
+          const app=await apple(base);
+          ensure(id(app)===appId && app.attributes.bundleId==='app.vinctus.social' && app.attributes.name==='Vinctus','Unexpected app');
+          const primary=app.attributes.primaryLocale;
+          const versionList=base+'/appStoreVersions?filter[platform]=IOS';
+          async function readDraft(){
+            const versions=await apple(versionList);
+            const v=versions[0];
+            console.log('Version records',versions.length,versions.map(x=>[x.attributes.versionString,x.attributes.appVersionState,x.attributes.appStoreState].join(' ')).join(', '));
+            ensure(versions.length===1 && v.attributes.platform==='IOS' && ['1.0','1.0.0'].includes(v.attributes.versionString) && (v.attributes.appVersionState || v.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION','No unique editable iPhone 1.0 draft');
+            return v;
+          }
+          const draft=await readDraft();
+          const version='/v1/appStoreVersions/'+id(draft);
+          const detailsPath=version+'/appStoreReviewDetail';
+          ensure(draft.attributes.releaseType === 'MANUAL','Draft must use manual release');
+          const details=(await apple(detailsPath)).attributes;
+          const copyright='2026 '+[details.contactFirstName,details.contactLastName].map(x=>x.trim()).join(' ');
+          ensure(createHash('sha256').update(copyright).digest('hex')==='10abae395ec86c11b6fe1ab2953094d9e4b4d334ff87127f60d00f3a3ed1c690','Contact name differs from confirmed owner');
+          ensure(!draft.attributes.copyright || draft.attributes.copyright===copyright,'Existing copyright differs');
+          if(!draft.attributes.copyright){
+            allowed.add('PATCH '+version);
+            await apple(version,'PATCH',{type:'appStoreVersions',id:id(draft),attributes:{copyright}});
+          }
+          const verified=await readDraft();
+          ensure(verified.attributes.releaseType==='MANUAL' && verified.attributes.copyright===copyright,'Copyright could not be verified');
+          console.log('Verified copyright and manual release. Third-party content declaration unchanged.');
+          const infos=(await apple(base+'/appInfos')).filter(i=>(i.attributes.state||i.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION');
+          ensure(infos.length===1,'No single editable app info');
+          const infoPath='/v1/appInfos/'+id(infos[0]);
+          const agePath=infoPath+'/ageRatingDeclaration';
+          const age=await apple(agePath);
+          const target='/v1/ageRatingDeclarations/'+id(age);
+          const attributes={
+            "advertising": true,
+            "alcoholTobaccoOrDrugUseOrReferences": "INFREQUENT",
+            "contests": "NONE",
+            "datingAndRelationships": false,
+            "gambling": false,
+            "gamblingSimulated": "NONE",
+            "gunsOrOtherWeapons": "NONE",
+            "healthOrWellnessTopics": false,
+            "lootBox": false,
+            "medicalOrTreatmentInformation": "NONE",
+            "messagingAndChat": true,
+            "parentalControls": false,
+            "profanityOrCrudeHumor": "INFREQUENT",
+            "ageAssurance": true,
+            "sexualContentGraphicAndNudity": "NONE",
+            "sexualContentOrNudity": "NONE",
+            "sharedLocation": true,
+            "socialMedia": true,
+            "socialMediaAgeRestricted": false,
+            "horrorOrFearThemes": "NONE",
+            "matureOrSuggestiveThemes": "INFREQUENT",
+            "unrestrictedWebAccess": false,
+            "userGeneratedContent": true,
+            "violenceCartoonOrFantasy": "NONE",
+            "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+            "violenceRealistic": "NONE"
+          };
+          const changes=Object.keys(attributes).filter(k=>age.attributes[k]!==attributes[k]);
+          if(changes.length){
+            allowed.add('PATCH '+target);
+            await apple(target,'PATCH',{type:'ageRatingDeclarations',id:id(age),attributes});
+          }
+          for(let i=0;i<5;i++){
+            if(i) await wait(4000);
+            const after=await apple(agePath);
+            const differing=Object.keys(attributes).filter(k=>after.attributes[k]!==attributes[k]);
+            const info=await apple(infoPath);
+            const rating=info.attributes.appStoreAgeRating;
+            console.log('iOS age rating',rating,'field differences',differing);
+            if(!differing.length && rating) break;
+            if(i===4)ensure(!differing.length,'Age field verification incomplete');
+          }
+          ensure((await readDraft()).attributes.releaseType==='MANUAL','Check release mode');
+          console.log('Draft only. No review submission or release.');
+          NODE
