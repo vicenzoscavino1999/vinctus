@@ -62,8 +62,15 @@ const SECTIONS: LegalSection[] = [
       <p>
         Vinctus no está dirigido a menores de 13 años (o la edad mínima legal de tu país). Puedes
         solicitar la eliminación de tu cuenta desde Configuración &gt; Privacidad y seguridad (o en
-        la app iOS desde Perfil &gt; Ajustes &gt; Zona de riesgo). El borrado inicia de inmediato y
-        se completa en un máximo de 30 días.
+        la app iOS desde Perfil &gt; Ajustes &gt; Zona de riesgo). El borrado en Vinctus se inicia
+        de inmediato y puede tardar hasta 30 días. Si inicias sesión con Google, puede estimar tu
+        ubicación a partir de la dirección IP para prevenir el fraude. Firebase Authentication
+        conserva las IP unas semanas. Según la{' '}
+        <a className={legalLinkClass} href="https://firebase.google.com/support/privacy">
+          información de privacidad de Firebase
+        </a>
+        , eliminar los demás datos de autenticación de sus sistemas y copias de seguridad puede
+        tardar hasta 180 días a partir de la solicitud de borrado a Firebase.
       </p>
     ),
   },

@@ -56,6 +56,10 @@ describe('legal pages', () => {
       'href',
       'https://policies.google.com/privacy',
     );
+    expect(screen.getByRole('link', { name: /privacidad de Firebase/ })).toHaveAttribute(
+      'href',
+      'https://firebase.google.com/support/privacy',
+    );
     expect(
       screen.getByText(/No vendemos tus datos ni rastreamos tu actividad en otras apps\./),
     ).toBeInTheDocument();
