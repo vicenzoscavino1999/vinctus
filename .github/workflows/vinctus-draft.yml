@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   store-draft:
-    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '2e9461356e8ef26afe62ab0d77fccd21a0599677' && github.run_attempt == 1
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == 'aa468f0a1c824cae9b2d7f6efb77eeb701031d41' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: ios-release
@@ -61,11 +61,12 @@ jobs:
           const app=await apple(base);
           ensure(id(app)===appId && app.attributes.bundleId==='app.vinctus.social' && app.attributes.name==='Vinctus','Unexpected app');
           const primary=app.attributes.primaryLocale;
-          const versionList=base+'/appStoreVersions?filter[platform]=IOS&filter[versionString]=1.0.0';
+          const versionList=base+'/appStoreVersions?filter[platform]=IOS';
           async function readDraft(){
             const versions=await apple(versionList);
             const v=versions[0];
-            ensure(versions.length===1 && v.attributes.platform==='IOS' && v.attributes.versionString==='1.0.0' && (v.attributes.appVersionState || v.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION','No unique editable iPhone 1.0.0 draft');
+            console.log('Version records',versions.length,versions.map(x=>[x.attributes.versionString,x.attributes.appVersionState,x.attributes.appStoreState].join(' ')).join(', '));
+            ensure(versions.length===1 && v.attributes.platform==='IOS' && ['1.0','1.0.0'].includes(v.attributes.versionString) && (v.attributes.appVersionState || v.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION','No unique editable iPhone 1.0 draft');
             return v;
           }
           const draft=await readDraft();
@@ -74,7 +75,7 @@ jobs:
           const vLocs=version+'/appStoreVersionLocalizations';
           const locTag=loc=>{ensure(/^[A-Za-z-]{2,12}$/.test(loc),'Unrecognized locale');return loc;};
           const missing=(obj,keys)=>keys.filter(k=>!obj?.[k]?.toString().trim());
-          console.log('Verified Vinctus iOS 1.0.0 draft',locTag(primary));
+          console.log('Verified Vinctus iOS draft',locTag(primary));
           if(draft.attributes.releaseType==='AFTER_APPROVAL'){
             allowed.add('PATCH '+version);
             await apple(version,'PATCH',{type:'appStoreVersions',id:id(draft),attributes:{releaseType:'MANUAL'}});
