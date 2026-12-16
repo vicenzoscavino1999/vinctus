@@ -220,6 +220,46 @@ describe('Firestore Rules - critical access controls', () => {
     await cleanupRulesTestEnv();
   });
 
+  it('restricts reservation queries to the signed-in participant even after an event becomes private', async () => {
+    const env = await getRulesTestEnv();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc('events/night').set({ createdBy: 'host', visibility: 'private' });
+      await db.doc('events/night/attendees/guest').set({ uid: 'guest' });
+    });
+    const bookings = env.authenticatedContext('guest').firestore().collectionGroup('attendees');
+    const own = bookings.where('uid', '==', 'guest');
+    expect((await assertSucceeds(own.get())).size).toBe(1);
+    await assertFails(bookings.where('uid', '==', 'host').get());
+    await assertFails(bookings.get());
+    const signedOut = env.unauthenticatedContext().firestore().collectionGroup('attendees');
+    await assertFails(signedOut.where('uid', '==', 'guest').get());
+  });
+
+  it('only the host can delete an existing encounter, and retrying after deletion is harmless', async () => {
+    const env = await getRulesTestEnv();
+    const path = 'events/night';
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc(path).set({ createdBy: 'host', visibility: 'private' });
+      await ctx
+        .firestore()
+        .doc(path + '/attendees/guest')
+        .set({ uid: 'guest' });
+    });
+    const host = env.authenticatedContext('host').firestore().doc(path);
+    const guest = env.authenticatedContext('guest').firestore().doc(path);
+    const signedOut = env.unauthenticatedContext().firestore().doc(path);
+    await assertFails(guest.delete());
+    await assertFails(signedOut.delete());
+    expect((await host.get()).exists).toBe(true);
+    await assertSucceeds(host.delete());
+    await assertFails(signedOut.delete());
+    await assertSucceeds(host.delete());
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      expect((await ctx.firestore().doc(path).get()).exists).toBe(false);
+    });
+  });
+
   it('denies unauthenticated post creation', async () => {
     const env = await getRulesTestEnv();
     const db = env.unauthenticatedContext().firestore();
@@ -1246,7 +1286,8 @@ describe('Firestore Rules - critical access controls', () => {
     );
     await assertFails(
       userAdb.doc('users/user_a/following/user_c').update({
-        createdAt: serverTimestamp(),
+        // Two server timestamps can coincide on a fast emulator, which is a valid no-op.
+        createdAt: firebase.firestore.Timestamp.fromMillis(1),
       }),
     );
 
