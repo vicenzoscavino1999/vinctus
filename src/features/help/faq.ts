@@ -76,7 +76,7 @@ export const FAQ_TOPICS: FaqTopic[] = [
         id: 'report-followup',
         question: '¿Qué pasa después de enviar un reporte?',
         answer:
-          'Aplicamos revisión por prioridad. Casos de seguridad: <= 24h. Casos generales: <= 72h. Si falta contexto, soporte te contacta.',
+          'Revisamos cada denuncia en un máximo de 24 horas. Si necesitamos más información, soporte te contactará. La primera respuesta puede tardar hasta 24 horas en casos de seguridad y hasta 72 horas en casos generales.',
       },
     ],
   },
