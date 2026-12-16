@@ -1,0 +1,101 @@
+name: Vinctus private App Store draft
+on:
+  push:
+    branches: [fix/ios-conversations]
+    paths: [.github/workflows/vinctus-draft.yml]
+permissions: {}
+jobs:
+  store-draft:
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '2e9461356e8ef26afe62ab0d77fccd21a0599677' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ios-release
+    steps:
+      - name: Prepare only the existing iOS draft
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {sign, createHash} from 'node:crypto';
+          import {setTimeout as wait} from 'node:timers/promises';
+          import fs from 'node:fs';
+
+          const appId = '6759394348';
+          const base = '/v1/apps/' + appId;
+          const encode = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+          const id = row => {
+            if (!/^[a-zA-Z0-9-]{1,90}$/.test(row?.id || '')) throw Error('Invalid resource ID');
+            return row.id;
+          };
+          function ensure(ok, message) { if (!ok) throw Error(message); }
+          const allowed = new Set();
+          async function apple(path, method = 'GET', data, optional = false) {
+            ensure(path.startsWith('/v1/') && !path.includes('..') && !path.includes('://'), 'Invalid path');
+            ensure(method === 'GET' || allowed.has(method+' '+path), 'Write outside draft');
+            const iat = Math.floor(Date.now()/1000);
+            const head = encode({alg:'ES256',kid:process.env.ASC_KEY_ID.trim(),typ:'JWT'});
+            const claims = {iss:process.env.ASC_ISSUER_ID.trim(),iat,exp:iat+95,aud:'appstoreconnect-v1'};
+            if (method==='GET') claims.scope = ['GET '+path];
+            const unsigned = head+'.'+encode(claims);
+            const token = unsigned+'.'+sign('sha256', Buffer.from(unsigned), {key:process.env.ASC_PRIVATE_KEY,dsaEncoding:'ieee-p1363'}).toString('base64url');
+            const res = await fetch('https://api.appstoreconnect.apple.com'+path,{
+              method, redirect:'error', signal:AbortSignal.timeout(23000),
+              headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+              body: data ? JSON.stringify({data}) : undefined
+            });
+            if (!res.ok) {
+              if (optional && res.status===404) return null;
+              const {errors=[]}=await res.json().catch(()=>({}));
+              const codes=errors.map(e=>[e.code,e.source?.pointer].join(' ').replace(/[^A-Za-z/._ ]/g,'').slice(0,115));
+              console.log('Apple',method,path.split('/')[2],res.status,codes);
+              throw Error('Apple could not confirm this operation');
+            }
+            if (res.status===204) return;
+            const result=await res.json();
+            ensure(!result.links?.next,'Unexpected pagination');
+            return result.data;
+          }
+          const app=await apple(base);
+          ensure(id(app)===appId && app.attributes.bundleId==='app.vinctus.social' && app.attributes.name==='Vinctus','Unexpected app');
+          const primary=app.attributes.primaryLocale;
+          const versionList=base+'/appStoreVersions?filter[platform]=IOS&filter[versionString]=1.0.0';
+          async function readDraft(){
+            const versions=await apple(versionList);
+            const v=versions[0];
+            ensure(versions.length===1 && v.attributes.platform==='IOS' && v.attributes.versionString==='1.0.0' && (v.attributes.appVersionState || v.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION','No unique editable iPhone 1.0.0 draft');
+            return v;
+          }
+          const draft=await readDraft();
+          const version='/v1/appStoreVersions/'+id(draft);
+          const detailsPath=version+'/appStoreReviewDetail';
+          const vLocs=version+'/appStoreVersionLocalizations';
+          const locTag=loc=>{ensure(/^[A-Za-z-]{2,12}$/.test(loc),'Unrecognized locale');return loc;};
+          const missing=(obj,keys)=>keys.filter(k=>!obj?.[k]?.toString().trim());
+          console.log('Verified Vinctus iOS 1.0.0 draft',locTag(primary));
+          if(draft.attributes.releaseType==='AFTER_APPROVAL'){
+            allowed.add('PATCH '+version);
+            await apple(version,'PATCH',{type:'appStoreVersions',id:id(draft),attributes:{releaseType:'MANUAL'}});
+          }
+          const checked=await readDraft();
+          console.log('Release mode',checked.attributes.releaseType,'copyright present',!!checked.attributes.copyright,'rights set',!!app.attributes.contentRightsDeclaration);
+          const detail=await apple(detailsPath,'GET',undefined,true);
+          console.log('Review detail present',!!detail,'missing fields',missing(detail?.attributes,['contactPhone','contactEmail','contactFirstName','contactLastName','demoAccountName','notes']));
+          const locs=await apple(vLocs);
+          for(const l of locs){
+            console.log('Version',locTag(l.attributes.locale),'missing',missing(l.attributes,['description','keywords','promotionalText','supportUrl']));
+            const sets=await apple('/v1/appStoreVersionLocalizations/'+id(l)+'/appScreenshotSets');
+            console.log('Screenshot sets',sets.map(s=>s.attributes.screenshotDisplayType));
+          }
+          for(const info of await apple(base+'/appInfos')){
+            console.log('App info',info.attributes.state || info.attributes.appStoreState);
+            if((info.attributes.state||info.attributes.appStoreState)!=='PREPARE_FOR_SUBMISSION')continue;
+            const path='/v1/appInfos/'+id(info);
+            for(const l of await apple(path+'/appInfoLocalizations'))console.log('Info',locTag(l.attributes.locale),'missing',missing(l.attributes,['name','subtitle','privacyPolicyUrl']));
+            const age=await apple(path+'/ageRatingDeclaration','GET',undefined,true);
+            if(age) console.log('Age, unset fields',Object.entries(age.attributes).filter(([k,v])=>v==null).map(([k])=>k));
+          }
+          console.log('Draft check completed');
+          NODE
