@@ -21,6 +21,12 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
+          Publica solo contenido propio o que tengas permiso para compartir. Conservas tus derechos
+          y nos das permiso para guardar, mostrar y distribuir tu contenido en Vinctus mientras esté
+          publicado. Puedes denunciar una infracción desde la publicación o escribir al correo de
+          soporte.
+        </p>
+        <p>
           Puedes reportar y bloquear usuarios desde la app. Revisamos denuncias y podemos retirar
           contenido objetable o suspender cuentas que incumplan las normas para proteger la
           comunidad.
@@ -43,7 +49,18 @@ const SECTIONS: LegalSection[] = [
   {
     id: 'ia',
     title: 'IA y terceros',
-    body: <p>{LEGAL_COPY.aiDisclosure}</p>,
+    body: (
+      <>
+        <p>{LEGAL_COPY.aiDisclosure}</p>
+        <p>
+          Vinctus usa los servicios de la API de YouTube. Al usar Vinctus aceptas también los{' '}
+          <a className={legalLinkClass} href="https://www.youtube.com/t/terms">
+            Términos del Servicio de YouTube
+          </a>
+          .
+        </p>
+      </>
+    ),
   },
   {
     id: 'contacto',

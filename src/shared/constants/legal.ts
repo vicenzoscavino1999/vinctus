@@ -20,8 +20,9 @@ export const LEGAL_COPY = {
     'Las funciones de IA usan proveedores externos (Google Gemini, NVIDIA y, si lo seleccionas en el chat, OpenAI). Los mensajes que escribes en IA se envían para generar respuestas.',
   aiConsent:
     'Debes aceptar el envío de mensajes a proveedores externos de IA antes de usar AI Chat o Arena IA.',
-  moderationSla: 'Moderación: prioridad alta (riesgo de seguridad) <= 24h; prioridad media <= 72h.',
+  moderationSla:
+    'Revisamos cada denuncia en un máximo de 24 horas. Damos prioridad a los riesgos de seguridad.',
   moderationNotice:
     'Los reportes y bloqueos se evalúan según las Normas de la comunidad y podemos retirar contenido o limitar cuentas.',
-  lastUpdated: '2026-11-21',
+  lastUpdated: '2026-12-16',
 } as const;
