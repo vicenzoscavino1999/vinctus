@@ -59,8 +59,11 @@ jobs:
           DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           devices = json.load(sys.stdin)["devices"]
-          print(next(d["udid"] for runtime, ds in devices.items() if "iOS" in runtime for d in ds if d["name"].startswith("iPhone")))
+          iphones = [d for runtime, ds in devices.items() if "iOS" in runtime for d in ds if d["name"].startswith("iPhone")]
+          # Prefer an App Store large display. The same app is also tested on the default iPhone.
+          print(next((d for d in iphones if d["name"].endswith("Pro Max")), iphones[0])["udid"])
           ')
+          plutil -lint build/Build/Products/ReleaseProd-iphonesimulator/VinctusNative.app/PrivacyInfo.xcprivacy
           xcrun simctl boot "$DEVICE_ID"
           xcrun simctl bootstatus "$DEVICE_ID" -b
           xcodebuild test \
