@@ -1,78 +1,60 @@
-# App Store Metadata Draft - Vinctus
+# Vinctus · App Store 1.0.0
 
-Fecha: 2026-02-11
-Estado: borrador operativo
+La categoría propuesta es Redes sociales. La app es gratuita y su interfaz está en español. Elegir publicación manual y esperar la confirmación del titular antes de enviarla a revisión.
 
-## App name
+## Español
 
-Vinctus
+**Vinctus** · Comunidades y proyectos
 
-## Subtitle
+### Texto promocional
 
-Red social por intereses
+Encuentra personas con tus mismos intereses. Únete a un grupo, propón una colaboración u organiza el próximo encuentro.
 
-## Short description (promo)
+### Descripción
 
-Conecta con comunidades de ciencia, musica, tecnologia e historia en una sola app.
+¿Te gustaría observar las estrellas con otras personas, encontrar músicos para un proyecto o conversar sobre el último libro que leíste? En Vinctus puedes empezar por un tema y conocer a quienes comparten tu curiosidad.
 
-## Long description (draft)
+Explora grupos y publicaciones, comparte historias y guarda lo que quieras volver a consultar en colecciones. Cuando una idea tome forma, publica una propuesta en Conexiones o crea un encuentro con fecha, lugar y cupos.
 
-Vinctus es una red social basada en intereses.
-Descubre comunidades, comparte publicaciones, conversa en tiempo real y participa en grupos tematicos.
+Puedes conversar por mensajes directos o en grupo, enviar notas de voz y compartir archivos. Tú eliges si tu cuenta es privada, si apareces en las búsquedas y quién puede escribirte. También puedes denunciar contenido y bloquear cuentas desde la app.
 
-Funciones principales:
+Si quieres explorar una pregunta, usa el chat con IA o compara argumentos en Arena IA. Estas funciones son opcionales y requieren tu permiso.
 
-1. Feed social y publicaciones con comentarios.
-2. Grupos y conversaciones en tiempo real.
-3. Perfil personal, seguidores y privacidad configurable.
-4. Herramientas de reporte y bloqueo para seguridad.
-5. Funciones de IA (Arena y Chat) con disclosure y consentimiento.
+### Palabras clave
 
-## Keywords (draft)
+red social,grupos,intereses,chat,contactos,eventos,colaboraciones,comunidades,debates
 
-red social, comunidades, grupos, chat, intereses, ciencia, tecnologia, cultura, debates, ia
+## English
 
-## Category
+**Vinctus** · Communities and projects
 
-Primary: Social Networking
-Secondary: Utilities (opcional)
+### Texto promocional
 
-## Support URL
+Meet people who share your interests. Join a group, find collaborators or plan your next meetup.
 
-https://vinctus.app/support
+### Descripción
 
-## Privacy Policy URL
+Want to go stargazing with other people, find musicians for a project or talk about the last book you read? Start with a topic in Vinctus and get to know the people who share your curiosity.
 
-https://vinctus.app/privacy
+Browse groups and posts, share stories and save what you want to revisit in collections. When an idea takes shape, post a collaboration request or organize a meetup with a date, place and attendance limit.
 
-## Terms URL (for review notes/reference)
+Talk in direct messages or group chats, send voice notes and share files. Choose whether to make your account private, appear in search or accept new messages. You can also report content and block accounts in the app.
 
-https://vinctus.app/terms
+For questions or a different perspective, try AI chat or compare arguments in Arena IA. These features are optional and require your consent.
 
-## Community Guidelines URL
+The app interface is in Spanish.
 
-https://vinctus.app/community-guidelines
+### Palabras clave
 
-## Contact
+social network,groups,interests,chat,contacts,meetups,collaboration,communities,debates
 
-- Support: support@vinctus.app
-- Security/abuse: security@vinctus.app
+## Enlaces
 
-## Age rating notes (draft)
+- [Soporte](https://vinctus.vercel.app/support.html)
+- [Privacidad](https://vinctus.vercel.app/privacy.html)
+- [Términos](https://vinctus.vercel.app/terms.html)
+- [Normas de la comunidad](https://vinctus.vercel.app/community-guidelines.html)
 
-Evaluar contenido UGC en cuestionario de App Store Connect.
-No fijar valor manual; completar questionnaire real segun capacidades activas.
+[Notas para el equipo de revisión](app-review-notes-draft.md) · [Datos y edad](app-store-privacy-age-rating-draft.md)
 
-## Data disclosure notes (draft)
-
-Completar privacy nutrition labels con base en implementacion real:
-
-1. Datos de cuenta/autenticacion.
-2. Contenido UGC (posts, mensajes, reportes).
-3. Uso de proveedores externos de IA (solo cuando usuario acepta consentimiento).
-
-## Pending before submission
-
-1. Confirmar URLs publicas productivas.
-2. Ajustar copy final en ingles/espanol.
-3. Revisar coherencia entre metadata y privacy labels.
+Las credenciales se introducen exclusivamente en los campos privados de acceso de App Store Connect. El titular debe validar el nombre y el año del copyright, los derechos sobre contenido de terceros y las declaraciones de cada territorio.

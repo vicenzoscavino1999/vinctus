@@ -12,10 +12,10 @@ const outputReviewNotesPath = path.resolve(rootDir, outputReviewNotesRelativePat
 const reviewNotesDraftPath = path.resolve(rootDir, 'docs/app-review-notes-draft.md');
 
 const defaultValues = {
-  privacyUrl: 'https://vinctus.app/privacy',
-  termsUrl: 'https://vinctus.app/terms',
-  communityUrl: 'https://vinctus.app/community-guidelines',
-  supportUrl: 'https://vinctus.app/support',
+  privacyUrl: 'https://vinctus.vercel.app/privacy.html',
+  termsUrl: 'https://vinctus.vercel.app/terms.html',
+  communityUrl: 'https://vinctus.vercel.app/community-guidelines.html',
+  supportUrl: 'https://vinctus.vercel.app/support.html',
   supportEmail: 'vicenzoscavino52@gmail.com',
   securityEmail: 'vicenzoscavino52@gmail.com',
   demoUid: 'reviewer_demo',
@@ -99,41 +99,10 @@ const tryGit = (command, fallback = 'n/a') => {
 
 const hasPlaceholders = (raw) => placeholderRegex.test(raw);
 
-const renderReviewNotes = (draftContent, credentials) => {
-  const generatedAtIso = new Date().toISOString();
-  let rendered = draftContent;
-
-  if (credentials.ready) {
-    rendered = rendered.replace(
-      /\[REPLACE_REVIEW_EMAIL_BEFORE_SUBMIT\]/g,
-      credentials.email,
-    );
-    rendered = rendered.replace(
-      /\[REPLACE_REVIEW_PASSWORD_BEFORE_SUBMIT\]/g,
-      credentials.password,
-    );
-
-    let replacementIndex = 0;
-    rendered = rendered.replace(/\[REPLACE_BEFORE_SUBMIT\]/g, () => {
-      replacementIndex += 1;
-      if (replacementIndex === 1) return credentials.email;
-      if (replacementIndex === 2) return credentials.password;
-      return credentials.email;
-    });
-  }
-
-  const header = [
-    '<!-- Generated file. Do not edit directly. -->',
-    '<!-- Source: docs/app-review-notes-draft.md -->',
-    `<!-- Generated at: ${generatedAtIso} -->`,
-    '',
-  ].join('\n');
-
-  const content = `${header}${rendered.trimEnd()}\n`;
-  return {
-    content,
-    hasPlaceholders: hasPlaceholders(content),
-  };
+// Credentials belong only in App Store Connect's private sign-in fields.
+const renderReviewNotes = (draftContent) => {
+  const content = draftContent.trimEnd() + '\n';
+  return { content, hasPlaceholders: hasPlaceholders(content) };
 };
 
 const buildMarkdown = (ctx) => {
@@ -147,21 +116,21 @@ const buildMarkdown = (ctx) => {
     contacts,
     demo,
     reviewCredentialsReady,
-    reviewProdEmail,
     reviewNotesGeneratedPath,
     reviewNotesHasPlaceholders,
   } = ctx;
 
   const placeholderStatus = reviewNotesHasPlaceholders ? 'YES' : 'NO';
   const productionReviewEmail = reviewCredentialsReady
-    ? reviewProdEmail
+    ? 'Enter separately in App Store Connect'
     : '[REPLACE_REVIEW_EMAIL_BEFORE_SUBMIT]';
   const productionReviewPassword = reviewCredentialsReady
-    ? '[SET_FROM_ENV_REVIEW_PROD_PASSWORD]'
+    ? 'Enter separately in App Store Connect'
     : '[REPLACE_REVIEW_PASSWORD_BEFORE_SUBMIT]';
-  const reviewNotesCredentialAction = reviewNotesHasPlaceholders
-    ? 'Set REVIEW_PROD_EMAIL + REVIEW_PROD_PASSWORD and rerun `npm run review:package`.'
-    : 'Production review credentials are injected from local env (not committed).';
+  const reviewNotesCredentialAction =
+    reviewNotesHasPlaceholders || !reviewCredentialsReady
+      ? 'Set REVIEW_PROD_EMAIL + REVIEW_PROD_PASSWORD and rerun `npm run review:package`.'
+      : 'Keep the review login in the private Sign-In Information fields only.';
 
   return `# App Review Package - Vinctus
 
@@ -205,10 +174,10 @@ Commit: ${commitShort}
 
 1. Login with demo account.
 2. Go to Settings and verify legal links, AI consent toggle, and Delete Account entrypoint.
-3. Go to Help and verify support/security contact.
+3. Open Perfil → Ajustes → Legal y soporte and verify the support contact.
 4. Open Feed/Post and verify comment/report flow.
 5. Open Messages and verify direct + group conversations.
-6. Open Moderation panel (\`/moderation\`) and verify queue items.
+6. Verify moderation separately with an administrator. Never make the reviewer an admin.
 
 ## Compliance Evidence Map
 
@@ -255,15 +224,13 @@ const main = async () => {
   }
 
   const reviewNotesDraftRaw = await fs.readFile(reviewNotesDraftPath, 'utf8');
-  const reviewProdEmail = getEnvValue(values, 'REVIEW_PROD_EMAIL', '');
-  const reviewProdPassword = getEnvValue(values, 'REVIEW_PROD_PASSWORD', '');
+  const reviewProdEmail =
+    process.env.REVIEW_PROD_EMAIL || getEnvValue(values, 'REVIEW_PROD_EMAIL', '');
+  const reviewProdPassword =
+    process.env.REVIEW_PROD_PASSWORD || getEnvValue(values, 'REVIEW_PROD_PASSWORD', '');
   const reviewCredentialsReady =
     isValidEmail(reviewProdEmail) && reviewProdPassword.trim().length >= 8;
-  const renderedReviewNotes = renderReviewNotes(reviewNotesDraftRaw, {
-    ready: reviewCredentialsReady,
-    email: reviewProdEmail,
-    password: reviewProdPassword,
-  });
+  const renderedReviewNotes = renderReviewNotes(reviewNotesDraftRaw);
 
   const urls = {
     privacy: getEnvValue(values, 'VITE_PRIVACY_POLICY_URL', defaultValues.privacyUrl),
@@ -294,7 +261,6 @@ const main = async () => {
     contacts,
     demo,
     reviewCredentialsReady,
-    reviewProdEmail,
     reviewNotesGeneratedPath: outputReviewNotesRelativePath,
     reviewNotesHasPlaceholders: renderedReviewNotes.hasPlaceholders,
   });

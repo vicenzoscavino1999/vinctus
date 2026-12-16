@@ -1,59 +1,27 @@
-# App Store Privacy Labels + Age Rating Draft - Vinctus
+# Vinctus para iPhone · Privacidad y edad
 
-Fecha: 2026-02-11  
-Estado: borrador operativo (debe validarse en App Store Connect antes de enviar)
+Borrador para contrastar con el archivo firmado y los servicios activos antes de publicar las respuestas en App Store Connect.
 
-## 1) Privacy Labels (borrador)
+## Datos vinculados a la cuenta
 
-## Datos vinculados al usuario (probables)
+El [manifiesto de la app](../ios-native/VinctusNative/Resources/PrivacyInfo.xcprivacy) indica que estos datos se usan para funciones de la app. No declara seguimiento publicitario.
 
-1. Informacion de contacto
-   - Dato: email de cuenta
-   - Uso: autenticacion, soporte y seguridad
-   - Fuente tecnica: Firebase Auth
-2. Identificadores
-   - Dato: UID de Firebase, identificador de dispositivo push (token)
-   - Uso: sesion, seguridad y entrega de notificaciones
-   - Fuente tecnica: Firebase Auth + Push Notifications
-3. Contenido del usuario
-   - Dato: posts, comentarios, historias, mensajes, reportes, perfil
-   - Uso: funcionalidad principal de red social y moderacion UGC
-   - Fuente tecnica: Firestore + Storage + Functions
-4. Diagnosticos (si se activa Crashlytics)
-   - Dato: reportes de crash y errores
-   - Uso: estabilidad y correccion de fallos
-   - Fuente tecnica: Firebase Crashlytics (iOS)
+| Categorías de Apple                                          | Uso en Vinctus                                                                                                           |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Nombre, correo y teléfono                                    | Datos de inicio de sesión. El teléfono solo se copia al perfil privado si el proveedor ya lo tiene asociado a la cuenta. |
+| Ubicación aproximada                                         | Ciudad o lugar que la persona escribe en su perfil. La app no pide acceso al GPS.                                        |
+| Contactos                                                    | Relaciones entre cuentas, como seguidores y amistades. La app no lee la agenda del iPhone.                               |
+| Mensajes, fotos o videos, audio y otro contenido del usuario | Conversaciones, notas de voz, publicaciones, archivos, biografía, denuncias y comentarios.                               |
+| Identificadores de usuario y dispositivo                     | Identificador de Firebase y registro del dispositivo para recibir avisos.                                                |
+| Interacción con el producto                                  | Reacciones y categorías seguidas. Los intereses también se usan para personalizar las sugerencias de grupos.             |
 
-## Datos NO usados para tracking publicitario (baseline actual)
+Revisar el informe de privacidad del archivo firmado, incluidos los SDK de Firebase, Google Sign-In y el reproductor de YouTube. Verificar el tratamiento y la conservación de datos de diagnóstico, soporte, mensajes y proveedores de IA antes de completar las etiquetas. El manifiesto por sí solo no actualiza la ficha de Apple.
 
-1. Tracking entre apps/sitios de terceros: no implementado en baseline actual.
-2. SDK de ads/attribution: no detectado en baseline actual.
+## Edad y contenido
 
-Nota: si en el futuro se activa tracking publicitario o attribution SDK, se debe:
+- Declarar red social, contenido generado por usuarios y mensajes o chat. Hay funciones opcionales de IA. Se pueden denunciar publicaciones y bloquear cuentas.
+- La edad mínima de los términos es 13 años, sujeta a los límites del país. La consulta de edad de Apple depende de la versión de iOS y de la elegibilidad de la cuenta. No afirmar que existe una comprobación universal. Revisar si corresponde restringir territorios.
+- Valorar los campos de ubicación compartida por la ciudad opcional y los encuentros. Revisar las frecuencias del contenido accesible y el resultado del cuestionario por territorio. No marcar controles parentales que la app no ofrece.
+- Confirmar derechos del contenido de usuarios y videos de terceros. Verificar la situación del titular para distribuir en la UE antes de elegir mercados.
 
-1. Actualizar inmediatamente Privacy Labels.
-2. Implementar ATT (`NSUserTrackingUsageDescription` + prompt en iOS).
-
-## 2) Age Rating (borrador)
-
-Recomendacion operativa para el cuestionario de App Store Connect:
-
-1. Marcar que existe contenido generado por usuarios (UGC).
-2. Marcar que hay moderacion (report, block, filtros, enforcement).
-3. Responder con base en capacidades reales activas al momento del submit (chat, UGC, IA).
-4. No fijar valor manual sin cuestionario; usar resultado oficial que entregue ASC.
-
-## 3) Evidencia tecnica para justificar respuestas
-
-1. Moderacion UGC: `functions/src/moderation.ts`, `functions/src/index.ts`, `src/features/moderation/pages/ModerationQueuePage.tsx`
-2. Reportes y bloqueo: `src/shared/lib/firestore/reports.ts`, `src/features/chat/components/GroupReportModal.tsx`, `src/features/posts/components/ContentReportModal.tsx`
-3. Delete account: `functions/src/deleteAccount.ts`, `src/features/settings/components/DeleteAccountModal.tsx`
-4. AI disclosure + consentimiento: `src/features/ai/pages/AIChatPage.tsx`, `src/features/arena/pages/ArenaPage.tsx`, `src/features/settings/api/aiConsent.ts`
-
-## 4) Checklist manual antes de completar ASC
-
-1. Revisar data mapping final con implementacion real (no asumir).
-2. Confirmar si Crashlytics/Analytics estan activos en build de release.
-3. Confirmar si se guarda token push por usuario en produccion.
-4. Completar Privacy Labels y Age Rating en ASC con capturas para evidencia interna.
-5. Guardar snapshot final en `docs/app-store-metadata-draft.md` y `docs/app-review-notes.generated.md`.
+[Privacidad de Apple](https://developer.apple.com/app-store/app-privacy-details/) · [Declaraciones de Firebase](https://firebase.google.com/docs/ios/app-store-data-collection) · [Definiciones de edad](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions)
