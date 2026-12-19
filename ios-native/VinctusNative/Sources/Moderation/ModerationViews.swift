@@ -70,6 +70,8 @@ struct ModerationMenu: View {
   let authorName: String
   var onBlocked: (() -> Void)? = nil
   var onInteractionChange: ((Bool) -> Void)? = nil
+  /// Color of the "…" (white over a story).
+  var tint: Color = VinctusTokens.Color.textMuted
 
   @EnvironmentObject private var authVM: AuthViewModel
   @EnvironmentObject private var blockedUsers: BlockedUsersStore
@@ -104,7 +106,7 @@ struct ModerationMenu: View {
     } label: {
       Image(systemName: "ellipsis")
         .font(.body.weight(.semibold))
-        .foregroundStyle(VinctusTokens.Color.textMuted)
+        .foregroundStyle(tint)
         .frame(width: 32, height: 32)
         .contentShape(Rectangle())
     }
