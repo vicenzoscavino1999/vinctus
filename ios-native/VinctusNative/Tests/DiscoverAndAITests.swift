@@ -2,6 +2,43 @@ import XCTest
 @testable import VinctusNative
 
 @MainActor
+final class TerraChatTests: XCTestCase {
+  func testOldConsentDoesNotAuthorizeOpenAI() {
+    XCTAssertNil(AIConsentSource.current("ai_chat"))
+    XCTAssertNil(AIConsentSource.current("v2:migration"))
+    XCTAssertEqual(AIConsentSource.current("v2:arena"), .arena)
+    XCTAssertEqual(AIConsentSource.settings.consentKey, "v2:settings")
+  }
+
+  func testTextArrivesBeforeTheFinalAction() async throws {
+    let events = AsyncStream<String> { stream in
+      stream.yield(#"{"delta":"¡Hola"}"#)
+      stream.yield(#"{"delta":"!"}"#)
+      stream.yield(#"{"response":"¡Hola!","action":{"type":"createGroup","groupId":"group_1"}}"#)
+      stream.finish()
+    }
+    var partial = ""
+    let answer = try await FirebaseAIRepo.decodeChatStream(events, status: 200) { partial += $0 }
+    XCTAssertEqual(partial, "¡Hola!")
+    XCTAssertEqual(answer.text, partial)
+    XCTAssertEqual(answer.groupID, "group_1")
+  }
+
+  func testTruncatedChatStreamDoesNotCommitHistory() async {
+    let events = AsyncStream<String> { stream in
+      stream.yield(#"{"delta":"mitad"}"#)
+      stream.finish()
+    }
+    do {
+      _ = try await FirebaseAIRepo.decodeChatStream(events, status: 200) { _ in }
+      XCTFail("A partial response must not count as a completed message")
+    } catch {
+      XCTAssertTrue(error.localizedDescription.contains("interrumpió"))
+    }
+  }
+}
+
+@MainActor
 final class GroupSuggestionsViewModelTests: XCTestCase {
   private func group(_ id: String, name: String, description: String = "", categoryID: String? = nil) -> GroupSummary {
     GroupSummary(

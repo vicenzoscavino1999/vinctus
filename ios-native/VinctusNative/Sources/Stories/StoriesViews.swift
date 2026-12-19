@@ -69,33 +69,34 @@ struct StoriesBar: View {
             }
             .buttonStyle(.plain)
           }
-        }
-        .padding(.vertical, 2)
-      }
-      if !recommendations.isEmpty {
-        ScrollView(.horizontal, showsIndicators: false) {
-          LazyHStack(alignment: .top, spacing: 14) {
+          if !recommendations.isEmpty {
+            Divider().frame(height: 64).padding(.horizontal, 2)
             ForEach(recommendations) { group in
               Button { open(group) } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                  AsyncImage(url: group.ownerPhotoURL.flatMap { URL(string: $0) }) { image in
-                    image.resizable().scaledToFit()
-                  } placeholder: { Color.clear }
-                  .frame(width: 168, height: 95)
-                  .background(Color.black)
-                  HStack(spacing: 9) {
-                    Image("YouTubeIcon").renderingMode(.original).accessibilityHidden(true)
-                    Text("YouTube · \(group.ownerName)").font(.caption).lineLimit(1)
+                VStack(spacing: 6) {
+                  ZStack {
+                    Circle().fill(Color.black)
+                    // A 48 × 36 thumbnail fits entirely inside a 64 pt circle.
+                    AsyncImage(url: group.ownerPhotoURL.flatMap { URL(string: $0) }) { image in
+                      image.resizable().scaledToFit()
+                    } placeholder: { ProgressView().controlSize(.mini) }
+                    .frame(width: 48, height: 36)
+                    Circle().strokeBorder(Color.red, lineWidth: 2)
                   }
-                  Text(group.stories.first?.youtubeTitle ?? "").font(.footnote.weight(.medium))
-                    .lineLimit(2).multilineTextAlignment(.leading)
+                  .frame(width: 64, height: 64)
+                  HStack(spacing: 5) {
+                    Image("YouTubeIcon").renderingMode(.original)
+                    Text(group.ownerName).lineLimit(1).font(.caption2)
+                  }
+                  .frame(width: 86)
                 }
-                .frame(width: 168, alignment: .leading)
               }
+              .accessibilityLabel("YouTube, \(group.ownerName), \(group.stories.first?.youtubeTitle ?? "")")
               .buttonStyle(.plain)
             }
           }
         }
+        .padding(.vertical, 2)
       }
     }
     .task(id: authVM.currentUserID ?? "anon") {

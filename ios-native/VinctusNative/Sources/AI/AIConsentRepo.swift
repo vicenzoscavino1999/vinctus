@@ -7,6 +7,14 @@ enum AIConsentSource: String {
   case aiChat = "ai_chat"
   case arena
   case migration
+
+  // The previous disclosure did not include OpenAI on iPhone.
+  var consentKey: String { "v2:" + rawValue }
+  static func current(_ key: String?) -> Self? {
+    guard let key, key.hasPrefix("v2:"), let source = Self(rawValue: String(key.dropFirst(3))),
+          source != .migration else { return nil }
+    return source
+  }
 }
 
 struct AIConsentState: Equatable {
@@ -69,7 +77,7 @@ final class FirebaseAIConsentRepo: AIConsentRepo {
     let sourceValue = ai?["consentSource"] as? String
     let updatedAtValue = ai?["consentUpdatedAt"]
 
-    let parsedSource = sourceValue.flatMap(AIConsentSource.init(rawValue:))
+    let parsedSource = AIConsentSource.current(sourceValue)
     let updatedAt: Date? = {
       if let timestamp = updatedAtValue as? Timestamp { return timestamp.dateValue() }
       if let date = updatedAtValue as? Date { return date }
@@ -77,7 +85,7 @@ final class FirebaseAIConsentRepo: AIConsentRepo {
     }()
 
     return AIConsentState(
-      granted: grantedValue == true,
+      granted: grantedValue == true && parsedSource != nil,
       recorded: grantedValue != nil,
       source: parsedSource,
       updatedAt: updatedAt
@@ -96,7 +104,7 @@ final class FirebaseAIConsentRepo: AIConsentRepo {
       "settings": [
         "ai": [
           "consentGranted": granted,
-          "consentSource": source.rawValue,
+          "consentSource": source.consentKey,
           "consentUpdatedAt": FieldValue.serverTimestamp(),
         ]
       ],

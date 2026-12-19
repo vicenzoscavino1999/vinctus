@@ -79,7 +79,9 @@ struct ArenaUsage {
 }
 
 protocol AIRepo {
-  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> AIChatMessage
+  func sendChatMessage(
+    _ message: String, history: [AIChatMessage], onDelta: @MainActor (String) -> Void
+  ) async throws -> AIChatMessage
   func fetchArenaPersonas() async throws -> [ArenaPersona]
   func fetchArenaUsage() async throws -> ArenaUsage
   func createDebate(topic: String, personaA: String, personaB: String) async throws -> ArenaDebateResult
@@ -123,23 +125,43 @@ final class FirebaseAIRepo: AIRepo {
     self.session = session
   }
 
-  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> AIChatMessage {
+  func sendChatMessage(
+    _ message: String, history: [AIChatMessage], onDelta: @MainActor (String) -> Void
+  ) async throws -> AIChatMessage {
     guard FirebaseApp.app() != nil else { throw AIRepoError.firebaseNotConfigured }
     guard let user = Auth.auth().currentUser else { throw AIRepoError.userNotAuthenticated }
     let token = try await user.getIDToken()
 
     var request = URLRequest(url: LegalConfig.apiBaseURL.appendingPathComponent("api/chat"))
     request.httpMethod = "POST"
-    request.timeoutInterval = 60
+    request.timeoutInterval = 100
+    request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     request.httpBody = try JSONEncoder().encode(
       ChatRequestBody(message: message, history: Self.trimmedHistory(history))
     )
 
-    let (data, response) = try await session.data(for: request)
+    let (bytes, response) = try await session.bytes(for: request)
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-    return try Self.decodeChatResponse(from: data, status: status)
+    return try await Self.decodeChatStream(bytes.lines, status: status, onDelta: onDelta)
+  }
+
+  /// Only a complete terminal response belongs in history.
+  static func decodeChatStream<Lines: AsyncSequence>(
+    _ lines: Lines, status: Int, onDelta: @MainActor (String) -> Void
+  ) async throws -> AIChatMessage where Lines.Element == String {
+    for try await line in lines {
+      try Task.checkCancellation()
+      guard !line.isEmpty else { continue }
+      let data = Data(line.utf8)
+      if status == 200, let part = try? JSONDecoder().decode(ChatDelta.self, from: data) {
+        await onDelta(part.delta)
+      } else {
+        return try decodeChatResponse(from: data, status: status)
+      }
+    }
+    throw AIRepoError.server("Se interrumpió la respuesta. Intenta de nuevo.")
   }
 
   func fetchArenaPersonas() async throws -> [ArenaPersona] {
@@ -172,12 +194,19 @@ final class FirebaseAIRepo: AIRepo {
       "visibility": "private",
       "clientDebateId": clientDebateID,
     ]
-    guard
-      let data = try await call("createDebate", payload: payload, timeout: Self.createDebateTimeout)
-        as? [String: Any],
-      let debateID = data["debateId"] as? String
-    else {
-      throw AIRepoError.invalidResponse
+    guard let user = Auth.auth().currentUser else { throw AIRepoError.userNotAuthenticated }
+    let token = try await user.getIDToken()
+    var request = URLRequest(url: LegalConfig.apiBaseURL.appendingPathComponent("api/arena"))
+    request.httpMethod = "POST"
+    request.timeoutInterval = Self.createDebateTimeout
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+    let (body, response) = try await session.data(for: request)
+    let data = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+    guard (response as? HTTPURLResponse)?.statusCode == 200,
+          let debateID = data["debateId"] as? String, !debateID.isEmpty else {
+      throw AIRepoError.server(data["error"] as? String ?? "No se pudo generar el debate. Intenta de nuevo.")
     }
 
     let verdict = data["verdict"] as? [String: Any]
@@ -301,7 +330,12 @@ final class FirebaseAIRepo: AIRepo {
   }
 }
 
+private struct ChatDelta: Decodable {
+  let delta: String
+}
+
 private struct ChatRequestBody: Encodable {
+  let useOpenAI = true
   let message: String
   let history: [AIChatMessage]
 }

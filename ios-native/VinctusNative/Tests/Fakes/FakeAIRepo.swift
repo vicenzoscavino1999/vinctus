@@ -22,7 +22,9 @@ final class FakeAIRepo: AIRepo {
   var turns: [ArenaTurn] = []
   var failsTurns = false
 
-  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> AIChatMessage {
+  func sendChatMessage(
+    _ message: String, history: [AIChatMessage], onDelta: @MainActor (String) -> Void
+  ) async throws -> AIChatMessage {
     if let chatHandler { return try await chatHandler(message, history) }
     if failsChat { throw FakeError() }
     return AIChatMessage(role: "model", parts: [.init(text: chatReplyText)], groupID: chatReplyGroupID)

@@ -34,7 +34,7 @@ enum LegalConfig {
   }
 
   static var aiConsentDescription: String {
-    "Chat con IA y Arena IA envían lo que escribes a proveedores externos de IA (Google Gemini y NVIDIA) para generar respuestas. No se envían tu correo ni tu nombre."
+    "Con tu permiso, el chat envía a OpenAI tu mensaje y el historial reciente. Arena envía el tema y los personajes elegidos a OpenAI para generar el debate. El permiso también cubre Google Gemini y NVIDIA en versiones anteriores de Vinctus."
   }
 
   private static func stringValue(for key: String, fallback: String) -> String {

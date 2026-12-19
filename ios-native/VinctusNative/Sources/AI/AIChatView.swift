@@ -8,6 +8,7 @@ final class AIChatViewModel: ObservableObject {
   @Published private(set) var messages: [AIChatMessage] = []
   @Published var draft = ""
   @Published private(set) var isSending = false
+  @Published private(set) var partialReply = ""
   @Published var errorMessage: String?
 
   private let repo: AIRepo
@@ -32,6 +33,7 @@ final class AIChatViewModel: ObservableObject {
   func reset() {
     sessionGeneration += 1
     messages = []
+    partialReply = ""
     draft = ""
     errorMessage = nil
     isSending = false
@@ -53,7 +55,10 @@ final class AIChatViewModel: ObservableObject {
     isSending = true
 
     do {
-      let reply = try await repo.sendChatMessage(text, history: previous)
+      let reply = try await repo.sendChatMessage(text, history: previous) { [weak self] delta in
+        guard let self, self.sessionGeneration == generation else { return }
+        self.partialReply += delta
+      }
       guard generation == sessionGeneration else { return }
       messages.append(reply)
     } catch {
@@ -65,6 +70,7 @@ final class AIChatViewModel: ObservableObject {
       errorMessage = error.localizedDescription
     }
     if generation == sessionGeneration {
+      partialReply = ""
       isSending = false
     }
   }
@@ -140,13 +146,23 @@ struct AIChatView: View {
               .id(message.id)
           }
           if vm.isSending {
-            thinking
-              .id("typing")
+            Group {
+              if vm.partialReply.isEmpty {
+                thinking
+              } else {
+                Text(verbatim: vm.partialReply)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+              }
+            }
+            .id("typing")
           }
         }
         .padding(VinctusTokens.Spacing.lg)
       }
       .scrollDismissesKeyboard(.interactively)
+      .onChange(of: vm.partialReply.isEmpty) { _, empty in
+        if !empty { proxy.scrollTo("typing", anchor: .bottom) }
+      }
       .onChange(of: vm.messages.count) { _, _ in
         withAnimation {
           if vm.isSending {

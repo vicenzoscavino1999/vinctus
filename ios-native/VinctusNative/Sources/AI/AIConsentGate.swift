@@ -44,10 +44,8 @@ struct AIConsentGate<Content: View>: View {
             .font(.headline)
             .foregroundStyle(VinctusTokens.Color.accent)
 
-          Text(
-            "Para responderte, lo que escribas se envía a proveedores externos de inteligencia artificial: Google (Gemini) y NVIDIA."
-          )
-          Text("No se envían tu correo ni tu nombre, y quitamos correos y teléfonos del texto.")
+          Text(LegalConfig.aiConsentDescription)
+          Text("No incluyas datos sensibles. Filtramos correos y teléfonos del texto antes de enviarlo.")
             .foregroundStyle(VinctusTokens.Color.textMuted)
           Text("Puedes retirar este permiso cuando quieras en Perfil > Ajustes > IA.")
             .foregroundStyle(VinctusTokens.Color.textMuted)

@@ -4,7 +4,9 @@ import Foundation
 
 #if SCREENSHOTS
 struct SampleAIRepo: AIRepo {
-  func sendChatMessage(_ message: String, history: [AIChatMessage]) async throws -> AIChatMessage {
+  func sendChatMessage(
+    _ message: String, history: [AIChatMessage], onDelta: @MainActor (String) -> Void
+  ) async throws -> AIChatMessage {
     try? await Task.sleep(for: .milliseconds(600))
     let reply = """
     Sí. Con un telescopio pequeño (60–80 mm) los anillos de Saturno ya se ven en una noche \
