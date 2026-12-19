@@ -28,7 +28,7 @@ import {
   SettingsSwitch,
 } from '@/features/settings/components/SettingsList';
 import { LEGAL_COPY } from '@/shared/constants';
-import { getAIConsent, setAIConsent } from '@/shared/lib/aiConsent';
+import { setAIConsent } from '@/shared/lib/aiConsent';
 import {
   applyTheme,
   getStoredTheme,
@@ -45,7 +45,7 @@ const SettingsPage = () => {
   const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme());
   const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [aiConsentGranted, setAiConsentGranted] = useState(() => getAIConsent(user?.uid).granted);
+  const [aiConsentGranted, setAiConsentGranted] = useState(false);
   const [aiConsentSyncLoading, setAiConsentSyncLoading] = useState(false);
   const [isModerationAdmin, setIsModerationAdmin] = useState(false);
 
@@ -93,24 +93,15 @@ const SettingsPage = () => {
       };
     }
 
-    const localConsent = getAIConsent(uid);
-    setAiConsentGranted(localConsent.granted);
-
+    setAiConsentGranted(false);
     const syncAiConsent = async () => {
       setAiConsentSyncLoading(true);
       try {
         const serverConsent = await getServerAIConsent(uid);
         if (!active) return;
 
-        if (serverConsent.recorded) {
-          setAIConsent(serverConsent.granted, uid);
-          setAiConsentGranted(serverConsent.granted);
-          return;
-        }
-
-        if (localConsent.granted) {
-          await updateServerAIConsent(uid, true, 'migration');
-        }
+        setAiConsentGranted(serverConsent.granted);
+        setAIConsent(serverConsent.granted, uid);
       } catch (error) {
         console.error('Error syncing AI consent:', error);
       } finally {

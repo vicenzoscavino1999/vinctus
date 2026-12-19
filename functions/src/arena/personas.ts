@@ -2,7 +2,7 @@
  * Arena AI - Personas
  */
 
-import { Persona } from './types';
+import type { Persona } from './types.js';
 
 export const PERSONAS: Record<string, Persona> = {
   scientist: {

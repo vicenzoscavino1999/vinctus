@@ -194,7 +194,7 @@ describe('AIChatPage', () => {
     await waitFor(() =>
       expect(screen.getByPlaceholderText(/Escribe un mensaje/i)).not.toBeDisabled(),
     );
-    fireEvent.click(screen.getByRole('checkbox', { name: /Usar OpenAI/i }));
+    expect(screen.getByRole('checkbox', { name: /Usar OpenAI/i })).toBeChecked();
 
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
     const emptyPng = new File([], 'empty.png', { type: 'image/png' });

@@ -9,7 +9,17 @@ test-results
 e2e
 docs
 scripts
-functions
+functions/*
+!functions/src/
+functions/src/*
+!functions/src/firestoreContract.ts
+!functions/src/arena/
+functions/src/arena/*
+!functions/src/arena/helpers.ts
+!functions/src/arena/guardrails.ts
+!functions/src/arena/rateLimit.ts
+!functions/src/arena/types.ts
+!functions/src/arena/personas.ts
 dist
 
 # Local credentials and Firebase CLI logs

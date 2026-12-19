@@ -17,7 +17,7 @@ export const LEGAL_LINKS = {
 
 export const LEGAL_COPY = {
   aiDisclosure:
-    'Las funciones de IA usan proveedores externos (Google Gemini, NVIDIA y, si lo seleccionas en el chat, OpenAI). Los mensajes que escribes en IA se envían para generar respuestas.',
+    'Con tu permiso, OpenAI recibe tus mensajes, el historial del chat, las imágenes que adjuntes y los temas y personajes de Arena para generar respuestas. Si desactivas OpenAI en el chat web, Google Gemini o NVIDIA reciben los mensajes y el historial.',
   aiConsent:
     'Debes aceptar el envío de mensajes a proveedores externos de IA antes de usar AI Chat o Arena IA.',
   moderationSla:

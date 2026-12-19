@@ -28,7 +28,7 @@ const WRITE_RETRYABLE_CODES = [
   'resource-exhausted',
 ] as const;
 
-const aiConsentSourceSchema = z.enum(['settings', 'ai_chat', 'arena', 'migration']);
+const aiConsentSourceSchema = z.enum(['settings', 'ai_chat', 'arena']);
 const serverAiConsentReadSchema = z.object({
   granted: z.boolean(),
   recorded: z.boolean(),

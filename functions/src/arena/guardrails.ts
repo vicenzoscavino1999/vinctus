@@ -2,7 +2,7 @@
  * Arena AI - Content Guardrails
  */
 
-import { LIMITS } from '../firestoreContract';
+import { LIMITS } from '../firestoreContract.js';
 
 const PROHIBITED_PATTERNS = [
   /\b(matar|asesinar|torturar|mutilar)\b/i,

@@ -1,5 +1,4 @@
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '@/shared/lib/firebase';
+import { auth } from '@/shared/lib/firebase';
 import {
   likeArenaDebateWithSync as likeArenaDebateWithSyncRaw,
   saveArenaDebateWithSync as saveArenaDebateWithSyncRaw,
@@ -8,12 +7,6 @@ import {
 } from '@/shared/lib/firestore';
 import type { CreateDebateParams, CreateDebateResult } from '@/features/arena/types';
 import { LIMITS } from '@/shared/lib/firestore/firestoreContract';
-
-type CallableErrorLike = {
-  code?: string;
-  message?: string;
-  details?: unknown;
-};
 
 interface SaveArenaDebateInput {
   debateId: string;
@@ -24,65 +17,19 @@ interface SaveArenaDebateInput {
   verdictWinner?: 'A' | 'B' | 'draw' | null;
 }
 
-const getDebateErrorMessage = (error: unknown): string => {
-  const e = error as CallableErrorLike;
-
-  if (e.details && typeof e.details === 'object') {
-    const reason = (e.details as { reason?: unknown }).reason;
-    if (typeof reason === 'string' && reason.trim().length > 0) {
-      return reason;
-    }
-  }
-
-  switch (e.code) {
-    case 'functions/resource-exhausted':
-      return typeof e.message === 'string' && e.message.trim().length > 0
-        ? e.message
-        : 'Has alcanzado el limite diario de debates.';
-    case 'functions/unauthenticated':
-      return 'Debes iniciar sesion para crear un debate.';
-    case 'functions/invalid-argument':
-      return typeof e.message === 'string' && e.message.trim().length > 0
-        ? e.message
-        : 'Los datos del debate no son validos.';
-    case 'functions/failed-precondition':
-      return typeof e.message === 'string' && e.message.trim().length > 0
-        ? e.message
-        : 'Arena no esta configurada todavia.';
-    case 'functions/unavailable':
-      return typeof e.message === 'string' && e.message.trim().length > 0
-        ? e.message
-        : 'El servicio de IA esta temporalmente no disponible.';
-    case 'functions/deadline-exceeded':
-      return 'La generación del debate tardó demasiado. Intenta de nuevo en unos momentos.';
-    case 'functions/internal':
-      return 'Error interno al generar el debate. Intenta de nuevo.';
-    case 'functions/already-exists':
-      return typeof e.message === 'string' && e.message.trim().length > 0
-        ? e.message
-        : 'Ya existe un debate en proceso. Intenta nuevamente.';
-    default:
-      if (typeof e.message === 'string' && e.message.trim().length > 0) {
-        return e.message;
-      }
-      return 'Error al crear el debate.';
-  }
-};
-
 export async function createDebate(params: CreateDebateParams): Promise<CreateDebateResult> {
-  const createDebateFn = httpsCallable<CreateDebateParams, CreateDebateResult>(
-    functions,
-    'createDebate',
-    { timeout: 300_000 },
-  );
-
-  try {
-    const result = await createDebateFn(params);
-    return result.data;
-  } catch (error) {
-    console.error('createDebate callable failed:', error);
-    throw new Error(getDebateErrorMessage(error));
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Inicia sesión para crear debates.');
+  const result = await fetch('/api/arena', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const payload = await result.json().catch(() => null);
+  if (!result.ok || !payload?.success || !payload.debateId) {
+    throw new Error(payload?.error || 'No se pudo generar el debate. Intenta de nuevo.');
   }
+  return payload;
 }
 
 export async function saveArenaDebateWithSync(

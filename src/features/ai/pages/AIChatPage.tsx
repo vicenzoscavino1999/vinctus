@@ -74,7 +74,8 @@ function AIChatSession({ userId }: { userId: string | null }) {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [history, setHistory] = useState<GeminiMessage[]>([]);
-  const [useOpenAI, setUseOpenAI] = useState(false);
+  const [useOpenAI, setUseOpenAI] = useState(true);
+  const [partial, setPartial] = useState('');
   const [image, setImage] = useState<string | undefined>();
   const [generateImage, setGenerateImage] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -217,6 +218,10 @@ function AIChatSession({ userId }: { userId: string | null }) {
       const response = await sendChatMessage(text, history, useOpenAI, {
         image: attachedImage,
         generateImage: shouldGenerateImage,
+        onDelta: (text) => {
+          if (isMountedRef.current && conversationSeqRef.current === requestSeq)
+            setPartial((prev) => prev + text);
+        },
       });
       if (!isMountedRef.current || conversationSeqRef.current !== requestSeq) return;
       setMessages((prev) => [
@@ -253,6 +258,7 @@ function AIChatSession({ userId }: { userId: string | null }) {
       ]);
     } finally {
       if (isMountedRef.current && conversationSeqRef.current === requestSeq) {
+        setPartial('');
         setIsLoading(false);
       }
     }
@@ -466,7 +472,17 @@ function AIChatSession({ userId }: { userId: string | null }) {
                   ),
                 )}
 
-                {isLoading && (
+                {isLoading && partial && (
+                  <div className="flex gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-gold/15 text-brand-gold">
+                      <Sparkles size={15} />
+                    </div>
+                    <p className="min-w-0 whitespace-pre-wrap break-words pt-1 text-sm leading-relaxed text-neutral-100">
+                      {partial}
+                    </p>
+                  </div>
+                )}
+                {isLoading && !partial && (
                   <div className="flex gap-3" role="status">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-gold/15 text-brand-gold">
                       <Sparkles size={15} />
@@ -618,8 +634,8 @@ function AIChatSession({ userId }: { userId: string | null }) {
               </div>
               {useOpenAI && (
                 <p className="px-3 pb-1 text-[11px] leading-snug text-amber-200/70">
-                  Tus mensajes y el historial se envían a OpenAI; si no está disponible, se pueden
-                  usar Google Gemini o NVIDIA.
+                  GPT-6.1 Terra · Razonamiento medio. OpenAI recibe tus mensajes, el historial y las
+                  imágenes adjuntas.
                 </p>
               )}
             </div>

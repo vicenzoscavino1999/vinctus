@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createDebate,
   likeArenaDebateWithSync,
@@ -7,12 +7,8 @@ import {
   unsaveArenaDebateWithSync,
 } from '@/features/arena/api/mutations';
 
-vi.mock('firebase/functions', () => ({
-  httpsCallable: vi.fn(),
-}));
-
 vi.mock('@/shared/lib/firebase', () => ({
-  functions: { app: 'test-app' },
+  auth: { currentUser: { getIdToken: async () => 'token' } },
 }));
 
 vi.mock('@/shared/lib/firestore', () => ({
@@ -22,7 +18,6 @@ vi.mock('@/shared/lib/firestore', () => ({
   unsaveArenaDebateWithSync: vi.fn(),
 }));
 
-const firebaseFunctions = await import('firebase/functions');
 const firestore = await import('@/shared/lib/firestore');
 
 describe('arena api mutations', () => {
@@ -30,122 +25,50 @@ describe('arena api mutations', () => {
     vi.clearAllMocks();
   });
 
-  it('creates a debate through callable and returns payload', async () => {
-    const callable = vi.fn().mockResolvedValueOnce({
-      data: {
-        success: true,
-        debateId: 'debate_1',
-        summary: 'Resumen',
-        verdict: { winner: 'A', reason: 'x' },
-        remaining: 9,
-      },
-    });
-
-    vi.mocked(firebaseFunctions.httpsCallable).mockReturnValueOnce(callable as never);
-
-    await expect(
-      createDebate({
-        topic: 'Tema',
-        personaA: 'scientist',
-        personaB: 'philosopher',
-      }),
-    ).resolves.toEqual({
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  it('posts the selected personas, visibility and client id with the Firebase token', async () => {
+    const result = {
       success: true,
       debateId: 'debate_1',
       summary: 'Resumen',
       verdict: { winner: 'A', reason: 'x' },
       remaining: 9,
+    };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(result));
+    vi.stubGlobal('fetch', fetchMock);
+    const data = {
+      topic: 'Un tema',
+      personaA: 'scientist',
+      personaB: 'philosopher',
+      clientDebateId: 'debate_1',
+      visibility: 'private' as const,
+    };
+    await expect(createDebate(data)).resolves.toEqual(result);
+    expect(fetchMock).toHaveBeenCalledWith('/api/arena', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer token', 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
     });
-    expect(firebaseFunctions.httpsCallable).toHaveBeenCalledWith(
-      { app: 'test-app' },
-      'createDebate',
-      { timeout: 300_000 },
-    );
   });
-
-  it('maps deadline-exceeded callable errors to a clear Spanish timeout message', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const callable = vi.fn().mockRejectedValueOnce({
-      code: 'functions/deadline-exceeded',
-    });
-    vi.mocked(firebaseFunctions.httpsCallable).mockReturnValueOnce(callable as never);
-
-    await expect(createDebate({ topic: 'Tema', personaA: 'a', personaB: 'b' })).rejects.toThrow(
-      /tardó demasiado/i,
-    );
-  });
-
-  it('maps details.reason error from callable', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const callable = vi.fn().mockRejectedValueOnce({
-      code: 'functions/internal',
-      details: { reason: 'Motivo detallado' },
-    });
-    vi.mocked(firebaseFunctions.httpsCallable).mockReturnValueOnce(callable as never);
-
-    await expect(createDebate({ topic: 'Tema', personaA: 'a', personaB: 'b' })).rejects.toThrow(
-      'Motivo detallado',
-    );
-  });
-
-  it('maps resource exhausted with fallback message', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const callable = vi.fn().mockRejectedValueOnce({
-      code: 'functions/resource-exhausted',
-      message: '',
-    });
-    vi.mocked(firebaseFunctions.httpsCallable).mockReturnValueOnce(callable as never);
-
-    await expect(createDebate({ topic: 'Tema', personaA: 'a', personaB: 'b' })).rejects.toThrow(
-      'Has alcanzado el limite diario de debates.',
-    );
-  });
-
-  it('maps known callable error codes to user messages', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const scenarios: Array<{ error: unknown; expected: string }> = [
-      {
-        error: { code: 'functions/unauthenticated' },
-        expected: 'Debes iniciar sesion para crear un debate.',
-      },
-      {
-        error: { code: 'functions/invalid-argument', message: '' },
-        expected: 'Los datos del debate no son validos.',
-      },
-      {
-        error: { code: 'functions/failed-precondition', message: '' },
-        expected: 'Arena no esta configurada todavia.',
-      },
-      {
-        error: { code: 'functions/unavailable', message: '' },
-        expected: 'El servicio de IA esta temporalmente no disponible.',
-      },
-      {
-        error: { code: 'functions/internal' },
-        expected: 'Error interno al generar el debate. Intenta de nuevo.',
-      },
-      {
-        error: { code: 'functions/already-exists', message: '' },
-        expected: 'Ya existe un debate en proceso. Intenta nuevamente.',
-      },
-      {
-        error: { code: 'functions/unknown', message: 'Error remoto' },
-        expected: 'Error remoto',
-      },
-      {
-        error: { code: 'functions/unknown', message: '' },
-        expected: 'Error al crear el debate.',
-      },
-    ];
-
-    for (const scenario of scenarios) {
-      const callable = vi.fn().mockRejectedValueOnce(scenario.error);
-      vi.mocked(firebaseFunctions.httpsCallable).mockReturnValueOnce(callable as never);
-
-      await expect(createDebate({ topic: 'Tema', personaA: 'a', personaB: 'b' })).rejects.toThrow(
-        scenario.expected,
+  it.each([400, 401, 403, 409, 429, 502])(
+    'shows the server message for status %i',
+    async (status) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(Response.json({ error: 'Mensaje de Arena' }, { status })),
       );
-    }
+      await expect(createDebate({ topic: 'Tema', personaA: 'a', personaB: 'b' })).rejects.toThrow(
+        'Mensaje de Arena',
+      );
+    },
+  );
+  it('handles a timeout without JSON', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Timeout', { status: 504 })));
+    await expect(createDebate({ topic: 'Tema', personaA: 'a', personaB: 'b' })).rejects.toThrow(
+      'No se pudo generar',
+    );
   });
 
   it('sanitizes and forwards saveArenaDebate payload', async () => {

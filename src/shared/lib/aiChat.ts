@@ -1,4 +1,5 @@
 // AI Chat service - calls the secure proxy endpoint
+import { aiResponseLines } from './aiResponseLines';
 import { auth } from './firebase';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { LIMITS } from '@/shared/lib/firestore/firestoreContract';
@@ -74,6 +75,16 @@ export function trimChatHistory(history: GeminiMessage[]): GeminiMessage[] {
   return trimmed;
 }
 
+async function readReply(response: Response, onDelta: (text: string) => void) {
+  for await (const line of aiResponseLines(response)) {
+    const event = JSON.parse(line);
+    if (typeof event.delta === 'string') onDelta(event.delta);
+    else if (typeof event.response === 'string') return event;
+    else throw new Error(event.error || 'Respuesta inválida del asistente');
+  }
+  throw new Error('Se interrumpió la respuesta. Intenta de nuevo.');
+}
+
 /**
  * Send a message to the AI chat via secure proxy
  * The API key is never exposed to the client
@@ -82,7 +93,7 @@ export async function sendChatMessage(
   message: string,
   history: GeminiMessage[] = [],
   useOpenAI = false,
-  options: { image?: string; generateImage?: boolean } = {},
+  options: { image?: string; generateImage?: boolean; onDelta?: (text: string) => void } = {},
 ): Promise<ChatResponse> {
   const waitForUser = (timeoutMs = 8000): Promise<User | null> =>
     new Promise((resolve) => {
@@ -102,21 +113,26 @@ export async function sendChatMessage(
     });
 
   const firebaseUser = auth.currentUser ?? (await waitForUser());
-  let idToken = await firebaseUser?.getIdToken(true).catch(() => null);
-  if (!idToken && firebaseUser) {
-    idToken = await firebaseUser.getIdToken().catch(() => null);
-  }
+  const idToken = await firebaseUser?.getIdToken().catch(() => null);
+  const { onDelta, ...media } = options;
+  const stream = useOpenAI && onDelta && !media.generateImage;
   const safeHistory = trimChatHistory(history);
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...(stream ? { Accept: 'application/x-ndjson' } : {}),
       ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
     },
-    body: JSON.stringify({ message, history: safeHistory, useOpenAI, ...options }),
+    body: JSON.stringify({ message, history: safeHistory, useOpenAI, ...media }),
   });
 
-  const payload = await response.json().catch(() => null);
+  const payload =
+    response.ok &&
+    onDelta &&
+    response.headers?.get?.('content-type')?.includes('application/x-ndjson')
+      ? await readReply(response, onDelta)
+      : await response.json().catch(() => null);
 
   if (!response.ok) {
     if (payload && typeof payload.response === 'string') {
