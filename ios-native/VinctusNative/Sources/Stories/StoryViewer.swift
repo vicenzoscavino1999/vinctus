@@ -3,6 +3,7 @@ import SwiftUI
 
 struct StoryViewerStart: Identifiable {
   let groupIndex: Int
+  var youtube = false
   var id: Int { groupIndex }
 }
 
@@ -210,15 +211,29 @@ struct StoryViewer: View {
 
   private func header(_ story: Story) -> some View {
     HStack(spacing: 12) {
-      AvatarView(name: group?.ownerName ?? "", photoURLString: group?.ownerPhotoURL, size: 40)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(isOwnStory ? "Tu historia" : (group?.ownerName ?? "Usuario"))
-          .font(.subheadline.weight(.medium))
-          .foregroundStyle(VinctusTokens.Color.textPrimary)
-          .lineLimit(1)
-        Text(Self.relativeTime(story.createdAt))
-          .font(.caption)
-          .foregroundStyle(VinctusTokens.Color.textMuted)
+      if story.isYouTubeShort {
+        VStack(alignment: .leading, spacing: 3) {
+          Text(story.youtubeTitle ?? "").font(.subheadline.weight(.medium)).lineLimit(2)
+          if let url = URL(string: story.mediaURL) {
+            Link(destination: url) {
+              HStack(spacing: 9) {
+                Image("YouTubeIcon").renderingMode(.original).accessibilityHidden(true)
+                Text("YouTube · \(group?.ownerName ?? "")").font(.caption).lineLimit(1)
+              }
+            }
+          }
+        }
+      } else {
+        AvatarView(name: group?.ownerName ?? "", photoURLString: group?.ownerPhotoURL, size: 40)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(isOwnStory ? "Tu historia" : (group?.ownerName ?? "Usuario"))
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(VinctusTokens.Color.textPrimary)
+            .lineLimit(1)
+          Text(Self.relativeTime(story.createdAt))
+            .font(.caption)
+            .foregroundStyle(VinctusTokens.Color.textMuted)
+        }
       }
       Spacer()
       if isOwnStory {

@@ -22,6 +22,7 @@ struct Story: Identifiable, Hashable {
   /// Set for the YouTube Shorts the web mixes into stories; they play in a YouTube embed and
   /// are not user content (nothing to report or delete).
   var youtubeVideoID: String? = nil
+  var youtubeTitle: String? = nil
   /// Storage path of the video thumbnail the web uploads with video stories.
   var thumbPath: String? = nil
 
@@ -236,31 +237,24 @@ final class FirebaseStoriesRepo: StoriesRepo {
   }
 }
 
-/// The YouTube Shorts the web adds to stories (`useStories` in src/features/posts/hooks): the
-/// same 20 videos a day for everyone, picked and timed with the same hash as the web.
+/// Only use recommendations checked by the server. A failed check leaves personal stories intact.
 enum YouTubeShorts {
   static let query = "shorts ciencia tecnologia musica historia naturaleza filosofia"
   static let fetchLimit = 50
   static let dailyCount = 20
-  static let spreadWindow: TimeInterval = 20 * 60 * 60
   static let ownerPrefix = "yt-short-owner-"
-  /// `FALLBACK_SHORT_VIDEO_IDS` of the web, used when the service can't be reached.
-  static let fallbackVideoIDs = [
-    "jNQXAC9IVRw", "dQw4w9WgXcQ", "9bZkp7q19f0", "3JZ_D3ELwOQ", "fRh_vgS2dFE",
-    "kXYiU_JCYtU", "uelHwf8o7_U", "RgKAFK5djSk", "JGwWNGJdvx8", "CevxZvSJLk8",
-    "YQHsXMglC9A", "OPf0YbXqDm0", "2Vv-BfVoq4g", "hT_nvWreIhg", "pRpeEdMmmQ0",
-    "e-ORhEE9VVg", "ktvTqknDobU", "60ItHLz5WEA", "09R8_2nJtjg", "hLQl3WQQoQ0",
-  ]
 
   struct Video: Equatable {
     let videoID: String
-    let channelTitle: String?
-    let thumbnailURL: String?
+    let title: String
+    let channelTitle: String
+    let thumbnailURL: String
+    let publishedAt: Date
   }
 
   static func todaysStories(now: Date = Date()) async -> [Story] {
     let videos = (try? await fetchVideos()) ?? []
-    return stories(from: videos.isEmpty ? fallbackVideoIDs.map { Video(videoID: $0, channelTitle: nil, thumbnailURL: nil) } : videos, now: now)
+    return stories(from: videos, now: now)
   }
 
   private static func fetchVideos() async throws -> [Video] {
@@ -276,17 +270,25 @@ enum YouTubeShorts {
     var request = URLRequest(url: url, timeoutInterval: 10)
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     let (data, response) = try await URLSession.shared.data(for: request)
-    guard (response as? HTTPURLResponse)?.statusCode == 200,
-      let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else { return [] }
+    return decodeVideos(data)
+  }
+
+  static func decodeVideos(_ data: Data) -> [Video] {
+    guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       let items = json["items"] as? [[String: Any]]
     else { return [] }
+    let dates = ISO8601DateFormatter()
     return items.compactMap { item in
-      guard let id = FirestoreValue.string(item["videoId"]) else { return nil }
-      return Video(
-        videoID: id,
-        channelTitle: FirestoreValue.string(item["channelTitle"]),
-        thumbnailURL: FirestoreValue.string(item["thumbnailUrl"])
-      )
+      guard item["verifiedForPlayback"] as? Bool == true,
+        let id = FirestoreValue.string(item["videoId"]), YouTubeLink.videoID(from: id) == id,
+        let title = FirestoreValue.string(item["title"]), !title.isEmpty,
+        let channel = FirestoreValue.string(item["channelTitle"]), !channel.isEmpty,
+        let thumbnail = FirestoreValue.string(item["thumbnailUrl"]),
+        let url = URL(string: thumbnail), url.scheme == "https", url.host == "i.ytimg.com",
+        let date = FirestoreValue.string(item["publishedAt"]), let publishedAt = dates.date(from: date)
+      else { return nil }
+      return Video(videoID: id, title: title, channelTitle: channel, thumbnailURL: thumbnail, publishedAt: publishedAt)
     }
   }
 
@@ -298,22 +300,19 @@ enum YouTubeShorts {
       .sorted { $0.score < $1.score }
       .prefix(dailyCount)
       .map(\.video)
-    let windowMillis = Int(spreadWindow * 1000)
-    return selected.enumerated().map { index, video in
-      let offsetMillis = hash("\(dayKey):time:\(video.videoID):\(index)") % windowMillis
-      let createdAt = now.addingTimeInterval(-Double(offsetMillis) / 1000)
-      let thumbnail = video.thumbnailURL ?? "https://i.ytimg.com/vi/\(video.videoID)/hqdefault.jpg"
+    return selected.map { video in
       return Story(
         id: "yt-short-\(video.videoID)",
         ownerID: ownerPrefix + video.videoID,
-        ownerName: video.channelTitle ?? "YouTube Shorts",
-        ownerPhotoURL: thumbnail,
+        ownerName: video.channelTitle,
+        ownerPhotoURL: video.thumbnailURL,
         mediaType: .video,
         mediaURL: "https://www.youtube.com/watch?v=\(video.videoID)",
         mediaPath: "youtube:\(video.videoID)",
-        createdAt: createdAt,
-        expiresAt: createdAt.addingTimeInterval(FirebaseStoriesRepo.storyDuration),
-        youtubeVideoID: video.videoID
+        createdAt: video.publishedAt,
+        expiresAt: now.addingTimeInterval(FirebaseStoriesRepo.storyDuration),
+        youtubeVideoID: video.videoID,
+        youtubeTitle: video.title
       )
     }
   }

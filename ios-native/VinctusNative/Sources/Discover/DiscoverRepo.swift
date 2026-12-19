@@ -378,14 +378,11 @@ final class FirebaseDiscoverRepo: DiscoverRepo {
           imageURL: nil
         )
       case "wikipedia":
-        let title = FirestoreValue.string(row["title"]) ?? "Sin título"
-        let summary = FirestoreValue.string(row["summary"]) ?? ""
+        // Use the source page, including when the response still contains legacy excerpts.
         return DiscoverLiveItem(
-          id: rawID, badge: badge, title: title,
-          subtitle: summary,
-          meta: "Wikipedia",
-          linkURL: safeHTTPURL(FirestoreValue.string(row["link"])),
-          imageURL: safeHTTPURL(FirestoreValue.string(row["thumbnail"]))
+          id: rawID, badge: badge, title: FirestoreValue.string(row["title"]) ?? "Sin título",
+          subtitle: "", meta: "Wikipedia",
+          linkURL: safeHTTPURL(FirestoreValue.string(row["link"])), imageURL: nil
         )
       case "hackernews":
         let title = FirestoreValue.string(row["title"]) ?? "Sin título"
@@ -410,7 +407,7 @@ final class FirebaseDiscoverRepo: DiscoverRepo {
           subtitle: authors,
           meta: firstPublished.isEmpty ? "Open Library" : firstPublished,
           linkURL: safeHTTPURL(FirestoreValue.string(row["link"])),
-          imageURL: safeHTTPURL(FirestoreValue.string(row["cover"]))
+          imageURL: nil
         )
       case "inaturalist":
         let species = FirestoreValue.string(row["species"]) ?? "Especie desconocida"
@@ -422,7 +419,7 @@ final class FirebaseDiscoverRepo: DiscoverRepo {
           subtitle: scientific.isEmpty ? location : "\(scientific) · \(location)",
           meta: observer,
           linkURL: safeHTTPURL(FirestoreValue.string(row["link"])),
-          imageURL: safeHTTPURL(FirestoreValue.string(row["photo"]))
+          imageURL: nil
         )
       case "lastfm":
         let title = FirestoreValue.string(row["title"]) ?? "Sin título"

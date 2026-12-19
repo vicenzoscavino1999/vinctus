@@ -23,7 +23,7 @@ struct SampleProfileContentRepo: ProfileContentRepo {
   func fetchPosts(uid: String, limit: Int, after cursor: ProfileListCursor?) async throws -> ProfileListPage<FeedItem> {
     ProfileListPage(items: [
       FeedItem(id: "p1", authorID: uid, authorName: "Lucía Fernández", text: "Hoy empecé un club de lectura de divulgación científica. ¿Qué libro recomiendan para el primer mes?", createdAt: Date().addingTimeInterval(-7200), likeCount: 24, commentCount: 9),
-      FeedItem(id: "p2", authorID: uid, authorName: "Lucía Fernández", text: "Grabé mi primera pieza de jazz al piano. ¡Gracias a todos por los consejos!", createdAt: Date().addingTimeInterval(-259_200), likeCount: 57, commentCount: 14, hasVideo: true, videoThumbnailURL: YouTubeLink.thumbnailURL(from: "https://youtu.be/9bZkp7q19f0")),
+      FeedItem(id: "p2", authorID: uid, authorName: "Lucía Fernández", text: "Grabé mi primera pieza de jazz al piano. ¡Gracias a todos por los consejos!", createdAt: Date().addingTimeInterval(-259_200), likeCount: 57, commentCount: 14, hasVideo: true),
       FeedItem(id: "p3", authorID: uid, authorName: "Lucía Fernández", text: "hola, ¿cómo están?", createdAt: Date().addingTimeInterval(-400_000), likeCount: 3, commentCount: 1),
       FeedItem(id: "p4", authorID: uid, authorName: "Lucía Fernández", text: "", createdAt: Date().addingTimeInterval(-500_000), likeCount: 0, commentCount: 0, fileName: "apuntes-cuantica.pdf"),
     ], next: nil)

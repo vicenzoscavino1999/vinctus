@@ -12,9 +12,7 @@ struct FeedItem: Identifiable, Hashable {
   var commentCount: Int
   /// First photo of the post, if any.
   var imageURL: String? = nil
-  /// The post has a video; `videoThumbnailURL` is set for YouTube videos.
   var hasVideo = false
-  var videoThumbnailURL: String? = nil
   /// Name of the first attached file, when the post only has files.
   var fileName: String? = nil
   var title: String? = nil
@@ -22,8 +20,8 @@ struct FeedItem: Identifiable, Hashable {
   /// The group it was published in, if any.
   var groupID: String? = nil
 
-  /// What the posts grid shows: the photo, or else the video's thumbnail.
-  var previewImageURL: String? { imageURL ?? videoThumbnailURL }
+  /// Profiles can preview an uploaded photo. External videos open with their source label.
+  var previewImageURL: String? { imageURL }
 
   /// Reads the `media` array of a post (`PostMedia` in `src/shared/lib/firestore/posts.ts`).
   mutating func applyMedia(_ value: Any?) {
@@ -36,7 +34,6 @@ struct FeedItem: Identifiable, Hashable {
         if imageURL == nil { imageURL = url }
       case "video":
         hasVideo = true
-        if videoThumbnailURL == nil { videoThumbnailURL = YouTubeLink.thumbnailURL(from: url) }
       case "file":
         if fileName == nil { fileName = FirestoreValue.string(item["fileName"]) ?? url }
       default:

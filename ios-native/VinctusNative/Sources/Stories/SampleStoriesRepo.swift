@@ -15,13 +15,7 @@ struct SampleStoriesRepo: StoriesRepo {
           expiresAt: now.addingTimeInterval(20 * 3600)
         )
       }
-    let shorts = YouTubeShorts.stories(
-      from: YouTubeShorts.fallbackVideoIDs.prefix(6).map {
-        YouTubeShorts.Video(videoID: $0, channelTitle: nil, thumbnailURL: nil)
-      },
-      now: now
-    )
-    return StoryGroup.make(from: stories + shorts, currentUID: AppRepos.demoUserID)
+    return StoryGroup.make(from: stories, currentUID: AppRepos.demoUserID)
   }
 
   func publishImageStory(jpegData: Data) async throws {}

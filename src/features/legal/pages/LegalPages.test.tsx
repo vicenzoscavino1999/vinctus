@@ -52,6 +52,14 @@ describe('legal pages', () => {
 
   it('keeps the privacy text and its contact emails', () => {
     renderPage(<PrivacyPolicyPage />);
+    expect(screen.getByRole('link', { name: /Privacidad de Google/ })).toHaveAttribute(
+      'href',
+      'https://policies.google.com/privacy',
+    );
+    expect(screen.getByRole('link', { name: /privacidad de Firebase/ })).toHaveAttribute(
+      'href',
+      'https://firebase.google.com/support/privacy',
+    );
     expect(
       screen.getByText(/No vendemos tus datos ni rastreamos tu actividad en otras apps\./),
     ).toBeInTheDocument();
@@ -60,6 +68,10 @@ describe('legal pages', () => {
 
   it('links to the other two documents', () => {
     renderPage(<TermsOfServicePage />);
+    expect(screen.getByRole('link', { name: /Servicio de YouTube/ })).toHaveAttribute(
+      'href',
+      'https://www.youtube.com/t/terms',
+    );
     const others = screen.getByRole('heading', { name: 'Otros documentos' }).closest('section');
     expect(others).not.toBeNull();
     expect(within(others as HTMLElement).queryByText('Términos de servicio')).toBeNull();
