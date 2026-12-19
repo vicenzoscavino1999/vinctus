@@ -169,8 +169,8 @@ describe('api/discover', () => {
           expect.objectContaining({
             id: 521555,
             link: 'https://en.wikipedia.org/wiki/Ancient_Rome',
-            summary: expect.not.stringContaining('<span'),
-            thumbnail: 'https://upload.wikimedia.org/example.jpg',
+            summary: '',
+            thumbnail: null,
             title: 'Ancient Rome',
           }),
         ],
@@ -272,7 +272,7 @@ describe('api/discover', () => {
       expect.objectContaining({
         data: [
           expect.objectContaining({
-            summary: 'Rome & "Caesar\'s" legacy',
+            summary: '',
             title: 'Rome & Empire',
           }),
         ],
@@ -333,7 +333,7 @@ describe('api/discover', () => {
     );
   });
 
-  it('returns null cover for Open Library works with missing or zero cover_id', async () => {
+  it('omits unlicensed Open Library covers even with a valid cover_id', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       json: vi.fn(async () => ({
         works: [
@@ -364,7 +364,7 @@ describe('api/discover', () => {
       expect.objectContaining({ cover: null, title: 'Ficciones' }),
       expect.objectContaining({ cover: null, title: 'El Aleph' }),
       expect.objectContaining({
-        cover: 'https://covers.openlibrary.org/b/id/12345-M.jpg',
+        cover: null,
         title: 'Rayuela',
       }),
     ]);
@@ -430,7 +430,7 @@ describe('api/discover', () => {
     expect(wikiResult.statusCode).toBe(200);
     expect(wikiResult.payload).toEqual(
       expect.objectContaining({
-        data: [expect.objectContaining({ summary: 'Safe & text', title: 'Title' })],
+        data: [expect.objectContaining({ summary: '', title: 'Title' })],
       }),
     );
 

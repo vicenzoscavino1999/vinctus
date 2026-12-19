@@ -1,4 +1,5 @@
 export type YouTubeShortVideo = {
+  verifiedForPlayback?: boolean;
   channelId: string | null;
   channelTitle: string | null;
   description: string | null;

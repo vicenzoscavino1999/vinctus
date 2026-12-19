@@ -19,6 +19,8 @@ interface ApiContentItem {
   scientificName?: string;
   location?: string;
   photo?: string | null;
+  photoLicense?: 'cc0' | null;
+  photoCredit?: string | null;
   observer?: string;
   artist?: string;
 }
@@ -118,9 +120,6 @@ const ApiContentCard = ({ item, type }: ApiContentCardProps) => {
         return (
           <>
             <div className="flex gap-4">
-              {isSafeHttpUrl(item.cover) && (
-                <img src={item.cover} alt={item.title} className="w-16 h-24 object-cover rounded" />
-              )}
               <div className="flex-1">
                 <span className="text-[10px] uppercase tracking-widest text-purple-400/80 block mb-1">
                   {item.type}
@@ -130,7 +129,9 @@ const ApiContentCard = ({ item, type }: ApiContentCardProps) => {
                 </h3>
                 <p className="text-neutral-500 text-xs mb-2">{item.authors}</p>
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-neutral-600">{item.firstPublished}</span>
+                  <span className="text-xs text-neutral-400">
+                    Open Library{item.firstPublished ? ` · ${item.firstPublished}` : ''}
+                  </span>
                   <ExternalLink
                     size={14}
                     className="text-neutral-600 group-hover:text-white transition-colors"
@@ -145,13 +146,6 @@ const ApiContentCard = ({ item, type }: ApiContentCardProps) => {
         return (
           <>
             <div className="flex gap-4">
-              {isSafeHttpUrl(item.thumbnail) && (
-                <img
-                  src={item.thumbnail}
-                  alt={item.title}
-                  className="w-20 h-20 object-cover rounded"
-                />
-              )}
               <div className="flex-1">
                 <span className="text-[10px] uppercase tracking-widest text-amber-400/80 block mb-1">
                   {item.type}
@@ -159,7 +153,7 @@ const ApiContentCard = ({ item, type }: ApiContentCardProps) => {
                 <h3 className="text-lg text-neutral-200 font-serif font-light mb-2 group-hover:text-white transition-colors line-clamp-2">
                   {item.title}
                 </h3>
-                <p className="text-neutral-500 text-xs line-clamp-2">{item.summary}</p>
+                <p className="text-neutral-400 text-xs">Leer en Wikipedia</p>
               </div>
             </div>
             <div className="flex justify-end mt-2">
@@ -174,13 +168,17 @@ const ApiContentCard = ({ item, type }: ApiContentCardProps) => {
       case 'inaturalist':
         return (
           <>
-            {isSafeHttpUrl(item.photo) && (
-              <img
-                src={item.photo}
-                alt={item.species}
-                className="w-full h-32 object-cover rounded mb-3"
-              />
-            )}
+            {item.photoLicense === 'cc0' &&
+              item.photoCredit?.trim() &&
+              isSafeHttpUrl(item.photo) &&
+              isSafeHttpUrl(item.link) && (
+                <figure className="mb-3">
+                  <img src={item.photo} alt={item.species} className="w-full h-32 object-contain" />
+                  <figcaption className="mt-2 text-xs text-neutral-400">
+                    Foto · {item.photoCredit} · CC0 · iNaturalist
+                  </figcaption>
+                </figure>
+              )}
             <span className="text-[10px] uppercase tracking-widest text-emerald-400/80 block mb-1">
               {item.type}
             </span>
@@ -194,7 +192,7 @@ const ApiContentCard = ({ item, type }: ApiContentCardProps) => {
               </span>
               <div className="flex items-center gap-2">
                 <span className="flex items-center">
-                  <User size={12} className="mr-1" /> {item.observer}
+                  <User size={12} className="mr-1" /> iNaturalist · {item.observer}
                 </span>
                 <ExternalLink
                   size={14}

@@ -38,7 +38,7 @@ const getYouTubeVideoIdFromStory = (story: StoryFeedItem): string | null => {
   const mediaPath = story.mediaPath?.trim() || '';
   if (mediaPath.startsWith('youtube:')) {
     const videoId = mediaPath.slice('youtube:'.length).trim();
-    return videoId || null;
+    return /^[a-zA-Z0-9_-]{11}$/.test(videoId) ? videoId : null;
   }
   return parseYouTubeUrl(story.mediaUrl)?.videoId ?? null;
 };
@@ -381,10 +381,10 @@ const StoryViewerModalContent = ({
         role="dialog"
         aria-modal="true"
         aria-label="Visor de historias"
-        className="relative w-full max-w-md h-[80vh] min-h-[560px] max-h-[820px] bg-neutral-950 border border-neutral-800 rounded-3xl overflow-hidden shadow-2xl"
+        className="relative flex flex-col w-full max-w-md h-[min(820px,92dvh)] min-h-0 bg-neutral-950 border border-neutral-800 rounded-3xl overflow-y-auto shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="relative z-10 px-4 pt-4 pb-3 bg-gradient-to-b from-black via-black/95 to-black/80 border-b border-white/10">
+        <div className="relative shrink-0 z-10 px-4 pt-4 pb-3 bg-gradient-to-b from-black via-black/95 to-black/80 border-b border-white/10">
           <div className="flex items-center gap-2 mb-3">
             {activeStories.map((story, index) => {
               const pct =
@@ -406,27 +406,44 @@ const StoryViewerModalContent = ({
             })}
           </div>
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-neutral-800 border border-neutral-700 overflow-hidden flex items-center justify-center flex-shrink-0">
-                {activeGroup.ownerPhoto ? (
-                  <img
-                    src={activeGroup.ownerPhoto}
-                    alt={activeGroup.ownerName}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span className="text-sm font-semibold text-neutral-300">
-                    {(activeGroup.ownerName || 'U')[0]}
-                  </span>
-                )}
-              </div>
+            {activeYouTubeVideoId ? (
               <div className="min-w-0">
-                <div className="text-sm font-medium text-white truncate">
-                  {isOwnStory ? 'Tu historia' : activeGroup.ownerName || 'Usuario'}
+                <div className="line-clamp-2 text-sm font-medium text-white">
+                  {activeStory.youtubeTitle || activeGroup.ownerName}
                 </div>
-                <div className="text-xs text-neutral-400">{displayTime}</div>
+                <a
+                  href={`https://www.youtube.com/watch?v=${activeYouTubeVideoId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 flex items-center gap-2.5 text-xs text-neutral-300"
+                >
+                  <img src="/youtube-icon.png" alt="" width={23} height={16} />
+                  <span className="truncate">YouTube · {activeGroup.ownerName}</span>
+                </a>
               </div>
-            </div>
+            ) : (
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-neutral-800 border border-neutral-700 overflow-hidden flex items-center justify-center flex-shrink-0">
+                  {activeGroup.ownerPhoto ? (
+                    <img
+                      src={activeGroup.ownerPhoto}
+                      alt={activeGroup.ownerName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-sm font-semibold text-neutral-300">
+                      {(activeGroup.ownerName || 'U')[0]}
+                    </span>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-white truncate">
+                    {isOwnStory ? 'Tu historia' : activeGroup.ownerName || 'Usuario'}
+                  </div>
+                  <div className="text-xs text-neutral-400">{displayTime}</div>
+                </div>
+              </div>
+            )}
             <div className="flex items-center gap-1 relative">
               {isOwnStory && onDeleteStory && (
                 <button
@@ -550,7 +567,7 @@ const StoryViewerModalContent = ({
           )}
         </div>
 
-        <div className="relative w-full h-[calc(100%-5.75rem)] flex items-center justify-center bg-black">
+        <div className="relative w-full min-h-[200px] flex-1 flex items-center justify-center bg-black">
           {hasMediaError ? (
             <div className="px-6 text-center text-sm text-neutral-400">
               No se pudo cargar la historia
@@ -566,8 +583,8 @@ const StoryViewerModalContent = ({
           ) : activeYouTubeVideoId ? (
             <iframe
               key={activeStory.id}
-              src={`https://www.youtube-nocookie.com/embed/${activeYouTubeVideoId}?rel=0&autoplay=1&mute=1&playsinline=1&modestbranding=1`}
-              title={activeStory.ownerName || 'YouTube Short'}
+              src={`https://www.youtube-nocookie.com/embed/${activeYouTubeVideoId}?rel=0&autoplay=1&mute=1&playsinline=1`}
+              title={activeStory.youtubeTitle || activeStory.ownerName || 'YouTube'}
               className="w-full h-full"
               loading="lazy"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -590,24 +607,31 @@ const StoryViewerModalContent = ({
           )}
         </div>
 
-        {canGoPrev && (
-          <button
-            onClick={goPrev}
-            className="absolute left-3 top-[calc(50%+2.875rem)] -translate-y-1/2 p-2 rounded-full bg-black/40 hover:bg-black/60 transition-colors"
-            aria-label="Anterior"
+        {(canGoPrev || canGoNext) && (
+          <nav
+            aria-label="Navegación de historias"
+            className="flex shrink-0 justify-between px-4 py-1"
           >
-            <ChevronLeft size={18} />
-          </button>
-        )}
+            {canGoPrev && (
+              <button
+                onClick={goPrev}
+                className="rounded-full p-3 hover:bg-white/10"
+                aria-label="Anterior"
+              >
+                <ChevronLeft size={18} />
+              </button>
+            )}
 
-        {canGoNext && (
-          <button
-            onClick={goNext}
-            className="absolute right-3 top-[calc(50%+2.875rem)] -translate-y-1/2 p-2 rounded-full bg-black/40 hover:bg-black/60 transition-colors"
-            aria-label="Siguiente"
-          >
-            <ChevronRight size={18} />
-          </button>
+            {canGoNext && (
+              <button
+                onClick={goNext}
+                className="ml-auto rounded-full p-3 hover:bg-white/10"
+                aria-label="Siguiente"
+              >
+                <ChevronRight size={18} />
+              </button>
+            )}
+          </nav>
         )}
       </div>
 

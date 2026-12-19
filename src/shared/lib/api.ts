@@ -1,3 +1,4 @@
+import { naturePhoto } from './naturePhoto';
 // API Services for Vinctus
 // First tries server-side proxy (/api/discover) with cache.
 // Falls back to direct public APIs when proxy is unavailable in local/dev.
@@ -61,6 +62,8 @@ interface NatureObservation {
   scientificName: string;
   location: string;
   photo: string | null;
+  photoCredit?: string | null;
+  photoLicense?: 'cc0' | null;
   observer: string;
   date: string;
   link: string;
@@ -180,8 +183,6 @@ const fetchTextWithProxyFallback = async (url: string, label: string): Promise<s
   }
 };
 
-const stripHtmlTags = (value: string): string => value.replace(/<[^>]+>/g, '');
-
 const decodeHtmlEntities = (value: string): string =>
   value
     .replace(/&lt;/g, '<')
@@ -217,12 +218,6 @@ const MUSIC_QUERY_MAP: Record<string, string> = {
   jazz: 'jazz',
   classical: 'classical music',
   music: 'top hits',
-};
-
-const normalizeWikipediaThumbnail = (url: string | undefined): string | null => {
-  if (!url) return null;
-  if (url.startsWith('//')) return `https:${url}`;
-  return isSafeHttpUrl(url) ? url.trim() : null;
 };
 
 const fetchDiscoverProxy = async <T>(
@@ -324,15 +319,13 @@ async function fetchWikipediaArticlesDirect(
   const mapFromRestSearch = (pages: WikipediaPage[]): WikipediaArticle[] =>
     pages.slice(0, limit).map((page, index) => {
       const title = decodeHtmlEntities(page.title?.trim() || 'Sin titulo');
-      const summaryRaw = page.excerpt || page.description || 'Sin resumen disponible';
-      const summary = decodeHtmlEntities(stripHtmlTags(summaryRaw));
       const key = page.key?.trim() || title.replace(/\s+/g, '_');
 
       return {
         id: Number.isFinite(Number(page.id)) ? Number(page.id) : index,
         title,
-        summary: summary ? withEllipsis(summary, 220) : 'Sin resumen disponible',
-        thumbnail: normalizeWikipediaThumbnail(page.thumbnail?.url),
+        summary: '',
+        thumbnail: null,
         link: `https://en.wikipedia.org/wiki/${encodeURIComponent(key)}`,
         type: 'Articulo',
       };
@@ -343,13 +336,12 @@ async function fetchWikipediaArticlesDirect(
       .slice(0, limit)
       .map((page, index) => {
         const title = decodeHtmlEntities(page.title?.trim() || 'Sin titulo');
-        const summary = decodeHtmlEntities(stripHtmlTags(page.extract || 'Sin resumen disponible'));
         const key = title.replace(/\s+/g, '_');
         return {
           id: Number.isFinite(Number(page.pageid)) ? Number(page.pageid) : index,
           title,
-          summary: summary ? withEllipsis(summary, 220) : 'Sin resumen disponible',
-          thumbnail: normalizeWikipediaThumbnail(page.thumbnail?.source),
+          summary: '',
+          thumbnail: null,
           link: `https://en.wikipedia.org/wiki/${encodeURIComponent(key)}`,
           type: 'Articulo',
         };
@@ -366,7 +358,7 @@ async function fetchWikipediaArticlesDirect(
     console.warn('[discover] wikipedia rest search failed, using action api fallback', error);
   }
 
-  const fallbackUrl = `https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${encodeURIComponent(topic)}&gsrlimit=${limit}&prop=extracts|pageimages&exintro=1&explaintext=1&exchars=260&piprop=thumbnail&pithumbsize=320`;
+  const fallbackUrl = `https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${encodeURIComponent(topic)}&gsrlimit=${limit}`;
   const fallbackData = await fetchJsonOrThrow<{
     query?: { pages?: Record<string, WikipediaGeneratorPage> };
   }>(fallbackUrl, 'Wikipedia Action API');
@@ -430,7 +422,6 @@ async function fetchBooksDirect(subject: string = 'fiction', limit: number = 10)
   const data = await fetchJsonOrThrow<{ works?: OpenLibraryWork[] }>(url, 'Open Library');
 
   return (data.works || []).map((work, index) => {
-    const coverId = typeof work.cover_id === 'number' ? work.cover_id : Number.NaN;
     const rawKey = typeof work.key === 'string' ? work.key.trim() : '';
     const safeKey = rawKey.startsWith('/') ? rawKey : '';
     return {
@@ -441,10 +432,7 @@ async function fetchBooksDirect(subject: string = 'fiction', limit: number = 10)
           ?.map((author) => author.name)
           .filter(Boolean)
           .join(', ') || 'Anonimo',
-      cover:
-        Number.isFinite(coverId) && coverId > 0
-          ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg`
-          : null,
+      cover: null,
       firstPublished: work.first_publish_year || 'Desconocido',
       link: `https://openlibrary.org${safeKey}`,
       type: 'Libro',
@@ -469,13 +457,12 @@ async function fetchNatureObservationsDirect(
   const data = await fetchJsonOrThrow<{ results?: INaturalistObservation[] }>(url, 'iNaturalist');
 
   return (data.results || []).map((obs) => {
-    const rawPhoto = obs.photos?.[0]?.url;
     return {
       id: obs.id,
       species: obs.taxon?.preferred_common_name || obs.taxon?.name || 'Especie desconocida',
       scientificName: obs.taxon?.name || '',
       location: obs.place_guess || 'Ubicacion desconocida',
-      photo: isSafeHttpUrl(rawPhoto) ? rawPhoto.trim().replace('square', 'medium') : null,
+      ...naturePhoto(obs.photos?.[0]),
       observer: obs.user?.login || 'Anonimo',
       date: obs.observed_on || '',
       link: `https://www.inaturalist.org/observations/${obs.id}`,

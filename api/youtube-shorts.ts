@@ -1,3 +1,4 @@
+import { verifyPlayback } from './lib/youtubePlayback.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { checkRateLimit } from './lib/rateLimit.js';
 
@@ -53,7 +54,7 @@ type CacheEntry = {
 
 const SHORTS_CACHE = new Map<string, CacheEntry>();
 const SHORTS_CACHE_MAX_ENTRIES = 120;
-const DEFAULT_CACHE_TTL_SECONDS = 72 * 60 * 60;
+const DEFAULT_CACHE_TTL_SECONDS = 60 * 60;
 const DEFAULT_QUERY = 'shorts ciencia tecnologia musica historia naturaleza filosofia';
 // Search when the topics find nothing.
 const FALLBACK_SEARCH_TERMS = '#shorts';
@@ -192,8 +193,8 @@ function getCacheTtlSeconds(): number {
   return parseNumberEnv(
     process.env.YOUTUBE_SHORTS_CACHE_TTL_SECONDS,
     DEFAULT_CACHE_TTL_SECONDS,
+    120,
     3600,
-    7 * 24 * 60 * 60,
   );
 }
 
@@ -259,7 +260,8 @@ function mapShortItems(items: YouTubeShortsApiItem[]): YouTubeShortsItem[] {
     .map((item) => {
       const videoId = normalizeString(item.id?.videoId);
       if (!videoId || !VIDEO_ID_REGEX.test(videoId)) return null;
-      const title = normalizeDecodedString(item.snippet?.title) ?? 'YouTube Short';
+      const title = normalizeDecodedString(item.snippet?.title);
+      if (!title) return null;
       return {
         channelId: normalizeString(item.snippet?.channelId),
         channelTitle: normalizeDecodedString(item.snippet?.channelTitle),
@@ -290,10 +292,11 @@ async function searchShorts(params: {
     q: params.searchTerms,
     regionCode: params.regionCode,
     relevanceLanguage: getRelevanceLanguage(),
-    safeSearch: 'moderate',
+    safeSearch: 'strict',
     type: 'video',
     videoDuration: 'short',
     videoEmbeddable: 'true',
+    videoSyndicated: 'true',
   });
 
   const controller = new AbortController();
@@ -309,19 +312,15 @@ async function searchShorts(params: {
     );
 
     if (!response.ok) {
-      const responseText = await response.text().catch(() => '');
       if (response.status === 403) {
-        throw new RequestError(
-          `YouTube Shorts API rejected request (403). Verify key/quota. ${responseText.slice(0, 180)}`,
-          502,
-        );
+        throw new RequestError(`YouTube Shorts API rejected request (403). Verify key/quota.`, 502);
       }
       throw new RequestError(`YouTube Shorts API error (${response.status})`, 502);
     }
 
     const payload = (await response.json().catch(() => null)) as YouTubeShortsApiResponse | null;
     const rawItems = Array.isArray(payload?.items) ? payload.items : [];
-    return mapShortItems(rawItems);
+    return await verifyPlayback(mapShortItems(rawItems), params.apiKey, controller.signal);
   } catch (error) {
     if ((error as { name?: string })?.name === 'AbortError') {
       throw new RequestError('YouTube Shorts API timeout', 504);

@@ -1,3 +1,4 @@
+import { naturePhoto } from '../src/shared/lib/naturePhoto.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 type SupportedSource =
@@ -74,6 +75,8 @@ interface NatureObservation {
   scientificName: string;
   location: string;
   photo: string | null;
+  photoCredit?: string | null;
+  photoLicense?: 'cc0' | null;
   observer: string;
   date: string;
   link: string;
@@ -230,16 +233,8 @@ const decodeHtmlEntities = (value: string): string =>
     })
     .replace(/&amp;/g, '&');
 
-const stripHtmlTags = (value: string): string => value.replace(/<[^>]+>/g, '');
-
 const isSafeHttpUrl = (value: unknown): value is string =>
   typeof value === 'string' && /^https?:\/\//i.test(value.trim());
-
-const normalizeWikipediaThumbnail = (url: string | undefined): string | null => {
-  if (!url) return null;
-  if (url.startsWith('//')) return `https:${url}`;
-  return isSafeHttpUrl(url) ? url.trim() : null;
-};
 
 const withEllipsis = (value: string, maxChars: number): string => {
   if (value.length <= maxChars) return value;
@@ -387,18 +382,13 @@ const fetchWikipedia = async (query: string, limit: number): Promise<WikipediaAr
       const pageId = Number(page.id);
       const title =
         normalizeText(decodeHtmlEntities(page.title?.trim() || 'Sin titulo')) || 'Sin titulo';
-      const summaryRaw = page.excerpt || page.description || 'Sin resumen disponible';
-      const summary = withEllipsis(
-        normalizeText(decodeHtmlEntities(stripHtmlTags(summaryRaw))),
-        220,
-      );
       const key = page.key?.trim() || title.replace(/\s+/g, '_');
 
       return {
         id: Number.isFinite(pageId) ? pageId : index,
         title,
-        summary,
-        thumbnail: normalizeWikipediaThumbnail(page.thumbnail?.url),
+        summary: '',
+        thumbnail: null,
         link: `https://en.wikipedia.org/wiki/${encodeURIComponent(key)}`,
         type: 'Articulo',
       };
@@ -411,18 +401,12 @@ const fetchWikipedia = async (query: string, limit: number): Promise<WikipediaAr
         const pageId = Number(page.pageid);
         const title =
           normalizeText(decodeHtmlEntities(page.title?.trim() || 'Sin titulo')) || 'Sin titulo';
-        const summary = withEllipsis(
-          normalizeText(
-            decodeHtmlEntities(stripHtmlTags(page.extract || 'Sin resumen disponible')),
-          ),
-          220,
-        );
         const key = title.replace(/\s+/g, '_');
         return {
           id: Number.isFinite(pageId) ? pageId : index,
           title,
-          summary,
-          thumbnail: normalizeWikipediaThumbnail(page.thumbnail?.source),
+          summary: '',
+          thumbnail: null,
           link: `https://en.wikipedia.org/wiki/${encodeURIComponent(key)}`,
           type: 'Articulo',
         };
@@ -439,7 +423,7 @@ const fetchWikipedia = async (query: string, limit: number): Promise<WikipediaAr
     console.warn('[discover-api] Wikipedia REST search failed, trying Action API', error);
   }
 
-  const fallbackUrl = `https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=${limit}&prop=extracts|pageimages&exintro=1&explaintext=1&exchars=260&piprop=thumbnail&pithumbsize=320`;
+  const fallbackUrl = `https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=${limit}`;
   const fallbackPayload = await fetchJsonWithTimeout<{
     query?: { pages?: Record<string, WikipediaGeneratorPage> };
   }>(fallbackUrl, 'Wikipedia Action API');
@@ -512,7 +496,6 @@ const fetchOpenLibrary = async (query: string, limit: number): Promise<Book[]> =
       )
       .filter((author) => author.trim().length > 0)
       .join(', ');
-    const coverId = typeof work.cover_id === 'number' ? work.cover_id : Number.NaN;
     const rawKey = typeof work.key === 'string' ? work.key.trim() : '';
     const safeKey = rawKey.startsWith('/') ? rawKey : '';
 
@@ -520,10 +503,7 @@ const fetchOpenLibrary = async (query: string, limit: number): Promise<Book[]> =
       id: rawKey || `book-${index + 1}`,
       title: decodeHtmlEntities(String(work.title ?? 'Sin titulo')),
       authors: authors || 'Anonimo',
-      cover:
-        Number.isFinite(coverId) && coverId > 0
-          ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg`
-          : null,
+      cover: null,
       firstPublished: (work.first_publish_year as number | string | undefined) ?? 'Desconocido',
       link: `https://openlibrary.org${safeKey}`,
       type: 'Libro',
@@ -546,10 +526,6 @@ const fetchINaturalist = async (query: string, limit: number): Promise<NatureObs
         ? (observation.taxon as { preferred_common_name?: string; name?: string })
         : {};
     const photos = Array.isArray(observation.photos) ? observation.photos : [];
-    const firstPhoto =
-      photos.length > 0 && typeof photos[0] === 'object' && photos[0]
-        ? (photos[0] as { url?: string })
-        : undefined;
     const observer =
       typeof observation.user === 'object' && observation.user
         ? (observation.user as { login?: string }).login
@@ -560,9 +536,7 @@ const fetchINaturalist = async (query: string, limit: number): Promise<NatureObs
       species: taxon.preferred_common_name || taxon.name || 'Especie desconocida',
       scientificName: taxon.name || '',
       location: String(observation.place_guess ?? 'Ubicacion desconocida'),
-      photo: isSafeHttpUrl(firstPhoto?.url)
-        ? firstPhoto.url.trim().replace('square', 'medium')
-        : null,
+      ...naturePhoto(photos[0]),
       observer: observer || 'Anonimo',
       date: String(observation.observed_on ?? ''),
       link: `https://www.inaturalist.org/observations/${String(observation.id ?? '')}`,

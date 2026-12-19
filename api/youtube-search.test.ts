@@ -45,6 +45,25 @@ function createRes(result: MockResponseResult): VercelResponse {
   return res as unknown as VercelResponse;
 }
 
+function withPlaybackChecks(search: ReturnType<typeof vi.fn>) {
+  const verify = vi.fn(async () => ({
+    ok: true,
+    json: async () => ({
+      items: [
+        {
+          id: 'dQw4w9WgXcQ',
+          contentDetails: { duration: 'PT2M' },
+          status: { embeddable: true, privacyStatus: 'public', uploadStatus: 'processed' },
+        },
+      ],
+    }),
+  }));
+  vi.stubGlobal('fetch', (url: string, options: RequestInit) =>
+    new URL(url).pathname.endsWith('/videos') ? verify() : search(url, options),
+  );
+  return verify;
+}
+
 describe('api/youtube-search', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -115,7 +134,7 @@ describe('api/youtube-search', () => {
       statusText: 'OK',
       text: vi.fn(async () => ''),
     } as unknown as Response);
-    vi.stubGlobal('fetch', fetchMock);
+    const verify = withPlaybackChecks(fetchMock);
 
     const firstResult: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
     await handler(
@@ -141,6 +160,7 @@ describe('api/youtube-search', () => {
         title: 'Never Gonna Give You Up & More',
       }),
     );
+    expect(verify).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     const secondResult: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
@@ -175,7 +195,7 @@ describe('api/youtube-search', () => {
       statusText: 'OK',
       text: vi.fn(async () => ''),
     } as unknown as Response);
-    vi.stubGlobal('fetch', fetchMock);
+    withPlaybackChecks(fetchMock);
 
     const ip = '10.10.10.2';
     for (let index = 0; index < 6; index += 1) {

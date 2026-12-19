@@ -1,3 +1,4 @@
+import { verifyPlayback } from './lib/youtubePlayback.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { checkRateLimit } from './lib/rateLimit.js';
 
@@ -193,7 +194,7 @@ function getCacheTtlSeconds(): number {
     process.env.YOUTUBE_SEARCH_CACHE_TTL_SECONDS,
     DEFAULT_CACHE_TTL_SECONDS,
     120,
-    43_200,
+    3600,
   );
 }
 
@@ -244,7 +245,8 @@ function mapSearchItems(items: YouTubeSearchApiItem[]): YouTubeSearchItem[] {
     .map((item) => {
       const videoId = normalizeString(item.id?.videoId);
       if (!videoId || !VIDEO_ID_REGEX.test(videoId)) return null;
-      const title = normalizeDecodedString(item.snippet?.title) ?? 'Video en YouTube';
+      const title = normalizeDecodedString(item.snippet?.title);
+      if (!title) return null;
       return {
         channelId: normalizeString(item.snippet?.channelId),
         channelTitle: normalizeDecodedString(item.snippet?.channelTitle),
@@ -276,9 +278,10 @@ async function fetchSearchData(params: {
     part: 'snippet',
     q: params.query,
     regionCode: params.regionCode,
-    safeSearch: 'moderate',
+    safeSearch: 'strict',
     type: 'video',
     videoEmbeddable: 'true',
+    videoSyndicated: 'true',
   });
   if (params.pageToken) {
     searchParams.set('pageToken', params.pageToken);
@@ -297,19 +300,15 @@ async function fetchSearchData(params: {
     );
 
     if (!response.ok) {
-      const responseText = await response.text().catch(() => '');
       if (response.status === 403) {
-        throw new RequestError(
-          `YouTube Search API rejected request (403). Verify key/quota. ${responseText.slice(0, 180)}`,
-          502,
-        );
+        throw new RequestError(`YouTube Search API rejected request (403). Verify key/quota.`, 502);
       }
       throw new RequestError(`YouTube Search API error (${response.status})`, 502);
     }
 
     const payload = (await response.json().catch(() => null)) as YouTubeSearchApiResponse | null;
     const itemsRaw = Array.isArray(payload?.items) ? payload?.items : [];
-    const items = mapSearchItems(itemsRaw);
+    const items = await verifyPlayback(mapSearchItems(itemsRaw), params.apiKey, controller.signal);
 
     return {
       fetchedAt: new Date().toISOString(),

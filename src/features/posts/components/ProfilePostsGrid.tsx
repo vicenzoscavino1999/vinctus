@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileText, Film, Image as ImageIcon, Plus, Quote } from 'lucide-react';
 import { getPostsByUser, type PaginatedResult, type PostRead } from '@/features/posts/api';
-import { getYouTubeThumbnailUrl } from '@/shared/lib/youtube';
 
 type MediaItem = {
   type: 'image' | 'video' | 'file';
@@ -211,7 +210,6 @@ const ProfilePostsSession = ({ userId, canView = true }: ProfilePostsGridProps) 
               const media = (post.media ?? []) as MediaItem[];
               const image = media.find((item) => item.type === 'image');
               const video = media.find((item) => item.type === 'video');
-              const videoThumbnail = video ? getYouTubeThumbnailUrl(video.url) : null;
               const file = media.find((item) => item.type === 'file');
               const mediaCount = media.length;
               const displayText = getDisplayText(post);
@@ -231,21 +229,15 @@ const ProfilePostsSession = ({ userId, canView = true }: ProfilePostsGridProps) 
                       alt={displayText || 'Publicacion'}
                       className="absolute inset-0 w-full h-full object-cover"
                     />
-                  ) : videoThumbnail ? (
-                    <img
-                      src={videoThumbnail}
-                      alt={displayText || 'Video'}
-                      className="absolute inset-0 w-full h-full object-cover"
-                    />
                   ) : (
                     <div className="absolute inset-0 bg-[radial-gradient(120%_70%_at_0%_0%,rgba(212,175,55,0.14),transparent_62%),linear-gradient(180deg,#1d1d1d,#141414)]" />
                   )}
 
-                  {(image || videoThumbnail) && (
+                  {image && (
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-80 group-hover:opacity-100 transition-opacity" />
                   )}
 
-                  {!image && !videoThumbnail && !file && displayText ? (
+                  {!image && !file && displayText ? (
                     // Text only: the words are the picture, like a quote.
                     <div className="absolute inset-0 flex flex-col justify-center p-4">
                       <Quote size={16} className="mb-2 text-brand-gold/70" strokeWidth={1.6} />
