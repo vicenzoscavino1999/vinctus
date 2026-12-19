@@ -248,38 +248,45 @@ const StoriesWidget = () => {
               </button>
             ))
         )}
+        {!loading && videos.length > 0 && (
+          <section
+            aria-label="Recomendaciones de YouTube"
+            className="flex shrink-0 items-start gap-3 border-l border-white/15 pl-3"
+          >
+            {friendGroups
+              .filter((group) => group.items[0]?.source === 'seededShort')
+              .map((group) => (
+                <button
+                  type="button"
+                  key={group.ownerId}
+                  onClick={() => openViewer(group)}
+                  aria-label={'YouTube · ' + group.ownerName + ' · ' + group.items[0].youtubeTitle}
+                  title={group.items[0].youtubeTitle}
+                  className="flex w-[86px] shrink-0 flex-col items-center gap-2"
+                >
+                  <span className="grid h-16 w-16 place-items-center rounded-full border-2 border-red-500 bg-black">
+                    <img
+                      src={group.items[0].thumbUrl ?? undefined}
+                      alt=""
+                      loading="lazy"
+                      className="h-9 w-12 object-contain"
+                    />
+                  </span>
+                  <span className="flex w-full items-center justify-center gap-1 text-xs text-neutral-300">
+                    <img
+                      src="/youtube-icon.png"
+                      alt="YouTube"
+                      className="shrink-0"
+                      width={23}
+                      height={16}
+                    />
+                    <span className="truncate">{group.ownerName}</span>
+                  </span>
+                </button>
+              ))}
+          </section>
+        )}
       </div>
-
-      {!loading && videos.length > 0 && (
-        <section
-          aria-label="Recomendaciones de YouTube"
-          className="mt-3 flex gap-4 overflow-x-auto pb-2 scrollbar-hide"
-        >
-          {friendGroups
-            .filter((group) => group.items[0]?.source === 'seededShort')
-            .map((group) => (
-              <button
-                key={group.ownerId}
-                onClick={() => openViewer(group)}
-                className="w-44 shrink-0 text-left self-start"
-              >
-                <img
-                  src={group.items[0].thumbUrl ?? undefined}
-                  alt=""
-                  loading="lazy"
-                  className="w-full aspect-video object-contain bg-black"
-                />
-                <span className="mt-2 flex items-center gap-2.5 text-xs text-neutral-300">
-                  <img src="/youtube-icon.png" alt="" width={23} height={16} />
-                  <span className="truncate">YouTube · {group.ownerName}</span>
-                </span>
-                <span className="mt-1 line-clamp-2 text-sm text-neutral-100">
-                  {group.items[0].youtubeTitle}
-                </span>
-              </button>
-            ))}
-        </section>
-      )}
 
       <StoryComposerModal
         isOpen={isComposerOpen}

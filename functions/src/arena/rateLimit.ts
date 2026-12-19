@@ -2,9 +2,8 @@
  * Arena AI - Daily Rate Limit
  */
 
-import * as admin from 'firebase-admin';
-import { FieldValue } from 'firebase-admin/firestore';
-import { COLLECTIONS, SUBCOLLECTIONS } from '../firestoreContract';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { COLLECTIONS, SUBCOLLECTIONS } from '../firestoreContract.js';
 
 const AI_DAILY_LIMIT = parseInt(process.env.AI_DAILY_LIMIT || '10', 10);
 const ARENA_USAGE_COLLECTION = COLLECTIONS.arenaUsage;
@@ -15,7 +14,7 @@ export async function checkRateLimit(uid: string): Promise<{
   resetAt: string;
   dayKey: string;
 }> {
-  const db = admin.firestore();
+  const db = getFirestore();
   const today = new Date().toISOString().split('T')[0];
   const usageRef = db.doc(`${ARENA_USAGE_COLLECTION}/${uid}/${SUBCOLLECTIONS.days}/${today}`);
 
@@ -62,7 +61,7 @@ export async function checkRateLimit(uid: string): Promise<{
 export async function refundRateLimit(uid: string, dayKey: string): Promise<void> {
   if (!uid || !dayKey) return;
   try {
-    const db = admin.firestore();
+    const db = getFirestore();
     const usageRef = db.doc(`${ARENA_USAGE_COLLECTION}/${uid}/${SUBCOLLECTIONS.days}/${dayKey}`);
     await db.runTransaction(async (tx) => {
       const usageDoc = await tx.get(usageRef);
@@ -89,7 +88,7 @@ export async function getUsage(uid: string): Promise<{
   limit: number;
   remaining: number;
 }> {
-  const db = admin.firestore();
+  const db = getFirestore();
   const today = new Date().toISOString().split('T')[0];
   const usageDoc = await db
     .doc(`${ARENA_USAGE_COLLECTION}/${uid}/${SUBCOLLECTIONS.days}/${today}`)

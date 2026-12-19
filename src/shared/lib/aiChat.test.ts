@@ -41,6 +41,33 @@ describe('sendChatMessage', () => {
     expect(result).not.toHaveProperty('action');
   });
 
+  it.each([true, false])(
+    'handles a split UTF-8 character and requires a final reply (%s)',
+    async (complete) => {
+      const bytes = new TextEncoder().encode(
+        '{"delta":"sí"}\n' + (complete ? '{"response":"sí","history":[]}\n' : ''),
+      );
+      const body = new ReadableStream({
+        start(controller) {
+          for (const byte of bytes) controller.enqueue(new Uint8Array([byte]));
+          controller.close();
+        },
+      });
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(body, { headers: { 'content-type': 'application/x-ndjson' } }),
+        );
+      vi.stubGlobal('fetch', fetchMock);
+      const onDelta = vi.fn();
+      const reply = sendChatMessage('hola', [], true, { onDelta });
+      if (complete) await expect(reply).resolves.toMatchObject({ response: 'sí' });
+      else await expect(reply).rejects.toThrow(/interrumpió/);
+      expect(onDelta).toHaveBeenCalledWith('sí');
+      expect(fetchMock.mock.calls[0][1].headers.Accept).toBe('application/x-ndjson');
+    },
+  );
+
   it('trims oversized history before sending and drops unsafe image URLs', async () => {
     const fetchMock = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>

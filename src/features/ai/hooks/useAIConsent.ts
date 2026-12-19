@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getAIConsent, setAIConsent } from '@/shared/lib/aiConsent';
+import { setAIConsent } from '@/shared/lib/aiConsent';
 import { getServerAIConsent, updateServerAIConsent } from '@/features/settings/api/aiConsent';
 
 /**
  * Whether the person agreed to send their messages to the AI providers, shared by Chat con IA
- * and Arena. The server's record wins; a consent saved only on this device is migrated to it.
+ * and Arena. Only an explicit opt-in to the current notice on the server is valid.
  */
 export function useAIConsent(userId: string | null, source: 'ai_chat' | 'arena') {
-  const [granted, setGranted] = useState(() => (userId ? getAIConsent(userId).granted : false));
+  const [granted, setGranted] = useState(false);
   /** Checking the server's record. */
   const [checking, setChecking] = useState(Boolean(userId));
   /** Saving "Aceptar y continuar". */
@@ -29,24 +29,14 @@ export function useAIConsent(userId: string | null, source: 'ai_chat' | 'arena')
       setError(null);
       return;
     }
-    const local = getAIConsent(userId);
+    setGranted(false);
     setError(null);
     setChecking(true);
     try {
       const server = await getServerAIConsent(userId);
       if (!mounted.current) return;
-      if (server.recorded) {
-        setAIConsent(server.granted, userId);
-        setGranted(server.granted);
-        return;
-      }
-      if (local.granted) {
-        await updateServerAIConsent(userId, true, 'migration');
-        if (!mounted.current) return;
-        setGranted(true);
-      } else {
-        setGranted(false);
-      }
+      setGranted(server.granted);
+      setAIConsent(server.granted, userId);
     } catch (problem) {
       console.error('Error syncing AI consent:', problem);
       if (mounted.current) {

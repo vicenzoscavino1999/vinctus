@@ -1,4 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { isCurrentAISource } from '../src/shared/lib/aiConsentVersion.js';
+import { aiResponseLines } from '../src/shared/lib/aiResponseLines.js';
 import { createGroupAction, type CreateGroupArgs } from './lib/aiActions.js';
 import { getAuth, getDb } from './lib/firebaseAdmin.js';
 import { checkRateLimit } from './lib/rateLimit.js';
@@ -82,6 +84,7 @@ interface FirebaseAccountsLookupResponse {
 
 interface UserDocAISettings {
   consentGranted?: unknown;
+  consentSource?: unknown;
 }
 
 interface UserDocShape {
@@ -92,6 +95,7 @@ interface UserDocShape {
 
 interface FirestoreRestValue {
   booleanValue?: boolean;
+  stringValue?: string;
   mapValue?: {
     fields?: Record<string, FirestoreRestValue>;
   };
@@ -310,9 +314,16 @@ async function verifyAuthUid(token: string): Promise<string | null> {
   }
 }
 
+// Previous clients may still ask for Gemini. Only an explicit renewed opt-in permits OpenAI.
+type Consent = boolean | 'legacy';
+function readConsent(granted: unknown, source: unknown): Consent {
+  if (granted !== true) return false;
+  return isCurrentAISource(source) ? true : 'legacy';
+}
+
 // Reads the consent flag as the user through the Firestore REST API (security rules apply), for
 // deployments where the Admin SDK credentials (FIREBASE_SERVICE_ACCOUNT) are missing or broken.
-async function readAIConsentWithFirestoreRest(uid: string, token: string): Promise<boolean | null> {
+async function readAIConsentWithFirestoreRest(uid: string, token: string): Promise<Consent | null> {
   const projectId = getFirebaseProjectId();
   if (!projectId) {
     return null;
@@ -322,7 +333,7 @@ async function readAIConsentWithFirestoreRest(uid: string, token: string): Promi
     const response = await fetch(
       `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}` +
         `/databases/(default)/documents/users/${encodeURIComponent(uid)}` +
-        '?mask.fieldPaths=settings.ai.consentGranted',
+        '?mask.fieldPaths=settings.ai.consentGranted&mask.fieldPaths=settings.ai.consentSource',
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -341,14 +352,14 @@ async function readAIConsentWithFirestoreRest(uid: string, token: string): Promi
     if (!doc) {
       return null;
     }
-    const consent = doc.fields?.settings?.mapValue?.fields?.ai?.mapValue?.fields?.consentGranted;
-    return consent?.booleanValue === true;
+    const ai = doc.fields?.settings?.mapValue?.fields?.ai?.mapValue?.fields;
+    return readConsent(ai?.consentGranted?.booleanValue, ai?.consentSource?.stringValue);
   } catch {
     return null;
   }
 }
 
-async function hasServerAIConsent(uid: string, token: string): Promise<boolean> {
+async function hasServerAIConsent(uid: string, token: string): Promise<Consent> {
   try {
     const snap = await getDb().doc(`users/${uid}`).get();
     if (!snap.exists) {
@@ -356,7 +367,8 @@ async function hasServerAIConsent(uid: string, token: string): Promise<boolean> 
     }
 
     const data = snap.data() as UserDocShape | undefined;
-    return data?.settings?.ai?.consentGranted === true;
+    const ai = data?.settings?.ai;
+    return readConsent(ai?.consentGranted, ai?.consentSource);
   } catch (error) {
     const fallbackConsent = await readAIConsentWithFirestoreRest(uid, token);
     if (fallbackConsent !== null) {
@@ -824,6 +836,27 @@ interface OpenAIResponse {
   }>;
 }
 
+async function readOpenAIStream(
+  response: Response,
+  onDelta: (text: string) => void,
+): Promise<OpenAIResponse | null> {
+  for await (const line of aiResponseLines(response)) {
+    if (!line.startsWith('data:')) continue;
+    const data = line.slice(5).trim();
+    if (!data || data === '[DONE]') continue;
+    const event = JSON.parse(data);
+    if (
+      event.type === 'response.output_text.delta' &&
+      typeof event.delta === 'string' &&
+      event.delta
+    )
+      onDelta(event.delta);
+    if (event.type === 'response.completed') return event.response ?? null;
+    if (['error', 'response.failed', 'response.incomplete'].includes(event.type)) break;
+  }
+  return null;
+}
+
 async function callOpenAIResponses(
   model: string,
   apiKey: string,
@@ -831,6 +864,7 @@ async function callOpenAIResponses(
   systemInstruction: { parts: { text: string }[] },
   image?: string,
   generateImage = false,
+  onDelta?: (text: string) => void,
 ): Promise<AICallResult> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 90_000);
@@ -855,7 +889,8 @@ async function callOpenAIResponses(
       body: JSON.stringify({
         model,
         input,
-        reasoning: { effort: 'high' },
+        reasoning: { effort: 'medium' },
+        ...(onDelta ? { stream: true } : {}),
         max_output_tokens: 4096,
         store: false,
         parallel_tool_calls: false,
@@ -880,7 +915,9 @@ async function callOpenAIResponses(
         status: 502,
       };
     }
-    const data = (await response.json().catch(() => null)) as OpenAIResponse | null;
+    const data = onDelta
+      ? await readOpenAIStream(response, onDelta)
+      : ((await response.json().catch(() => null)) as OpenAIResponse | null);
     if (!data || data.status !== 'completed' || !Array.isArray(data.output)) {
       return { code: 'invalid_response', message: 'incomplete_response', ok: false, status: 502 };
     }
@@ -1055,7 +1092,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: 'Invalid authentication token' });
   }
 
-  let aiConsentGranted = false;
+  let aiConsentGranted: Consent = false;
   try {
     aiConsentGranted = await hasServerAIConsent(authUid, token);
   } catch (error) {
@@ -1107,6 +1144,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const sanitizedRequest = sanitizePIIFromChatRequest(validation.value);
 
+  if (sanitizedRequest.useOpenAI && aiConsentGranted !== true) {
+    return res
+      .status(403)
+      .json({ error: 'Actualiza el consentimiento de IA en Ajustes para usar OpenAI.' });
+  }
   if (sanitizedRequest.useOpenAI && !openaiApiKey) {
     return res.status(503).json({ error: 'OpenAI no está configurado para este chat.' });
   }
@@ -1137,6 +1179,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const nvidiaModels = parseModelList(process.env.NVIDIA_MODEL, [DEFAULT_NVIDIA_MODEL]);
   const systemInstruction = buildSystemInstruction();
 
+  const wantsStream =
+    sanitizedRequest.useOpenAI &&
+    !sanitizedRequest.generateImage &&
+    req.headers.accept?.includes('application/x-ndjson');
+  let started = false;
+  const writeDelta = (delta: string) => {
+    if (!started) {
+      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+      res.setHeader('Cache-Control', 'private, no-store, no-transform');
+      started = true;
+    }
+    res.write(JSON.stringify({ delta }) + '\n');
+  };
+  const finish = (status: number, payload: object) => {
+    if (!started) return res.status(status).json(payload);
+    return res.end(
+      JSON.stringify(
+        status < 400 ? payload : { error: 'Se interrumpió la respuesta. Intenta de nuevo.' },
+      ) + '\n',
+    );
+  };
   const attempts: Array<{
     model: string;
     provider: AIProvider;
@@ -1156,11 +1219,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           systemInstruction,
           sanitizedRequest.image,
           sanitizedRequest.generateImage,
+          wantsStream ? writeDelta : undefined,
         ),
     });
   }
 
-  if (geminiApiKey && !sanitizedRequest.image && !sanitizedRequest.generateImage) {
+  if (!wantsStream && geminiApiKey && !sanitizedRequest.image && !sanitizedRequest.generateImage) {
     for (const model of geminiModels) {
       attempts.push({
         model,
@@ -1170,7 +1234,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  if (nvidiaApiKey && !sanitizedRequest.image && !sanitizedRequest.generateImage) {
+  if (!wantsStream && nvidiaApiKey && !sanitizedRequest.image && !sanitizedRequest.generateImage) {
     for (const model of nvidiaModels) {
       attempts.push({
         model,
@@ -1196,7 +1260,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     latestFailure = result;
     console.warn(
-      `[chat-api] provider=${attempt.provider} model=${attempt.model} code=${result.code} msg=${result.message}`,
+      `[chat-api] provider=${attempt.provider} model=${attempt.model} code=${result.code} status=${result.status}`,
     );
   }
 
@@ -1206,12 +1270,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const errorCode = latestFailure?.code ?? 'upstream';
     if (errorCode === 'rate_limit') {
-      return res.status(429).json({ error: 'AI provider rate limit reached' });
+      return finish(429, { error: 'AI provider rate limit reached' });
     }
     if (errorCode === 'timeout') {
-      return res.status(504).json({ error: 'AI provider timeout' });
+      return finish(504, { error: 'AI provider timeout' });
     }
-    return res.status(502).json({ error: 'Error communicating with AI service' });
+    return finish(502, { error: 'Error communicating with AI service' });
   }
 
   const functionCall = successData.functionCall;
@@ -1226,7 +1290,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       const result = await createGroupAction(authUid, args);
       const confirmation = `Listo. Cree el grupo "${result.name}" (${result.visibility}). Puedes verlo en /group/${result.groupId}.`;
-      return res.status(200).json({
+      return finish(200, {
         action: { groupId: result.groupId, type: 'createGroup' },
         history: trimChatHistory([...contents, { parts: [{ text: confirmation }], role: 'model' }]),
         model: usedModel,
@@ -1234,7 +1298,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         response: confirmation,
       });
     } catch {
-      return res.status(500).json({
+      return finish(500, {
         history: trimChatHistory([
           ...contents,
           { parts: [{ text: 'No pude crear el grupo. Intenta nuevamente.' }], role: 'model' },
@@ -1248,7 +1312,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const responseText = successData.responseText ?? 'Lo siento, no pude generar una respuesta.';
 
-  return res.status(200).json({
+  return finish(200, {
     history: trimChatHistory([...contents, { parts: [{ text: responseText }], role: 'model' }]),
     model: usedModel,
     provider: usedProvider,

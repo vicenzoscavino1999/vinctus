@@ -1,8 +1,9 @@
 import { doc, getDoc, serverTimestamp, setDoc, Timestamp } from 'firebase/firestore';
+import { isCurrentAISource } from '../aiConsentVersion';
 import { db } from '@/shared/lib/firebase';
 import { COLLECTIONS } from '@/shared/lib/firestore/firestoreContract';
 
-export type AIConsentSource = 'settings' | 'ai_chat' | 'arena' | 'migration';
+export type AIConsentSource = 'settings' | 'ai_chat' | 'arena';
 
 export interface ServerAIConsentRead {
   granted: boolean;
@@ -37,10 +38,10 @@ const toDateOrNull = (value: unknown): Date | null => {
 };
 
 const normalizeSource = (value: unknown): AIConsentSource | null => {
+  if (typeof value === 'string' && value.startsWith('v2:')) value = value.slice(3);
   if (value === 'settings') return 'settings';
   if (value === 'ai_chat') return 'ai_chat';
   if (value === 'arena') return 'arena';
-  if (value === 'migration') return 'migration';
   return null;
 };
 
@@ -55,7 +56,7 @@ export const getServerAIConsent = async (uid: string): Promise<ServerAIConsentRe
   const recorded = typeof aiSettings?.consentGranted === 'boolean';
 
   return {
-    granted: recorded ? aiSettings?.consentGranted === true : false,
+    granted: aiSettings?.consentGranted === true && isCurrentAISource(aiSettings.consentSource),
     recorded,
     source: normalizeSource(aiSettings?.consentSource),
     updatedAt: toDateOrNull(aiSettings?.consentUpdatedAt),
@@ -72,7 +73,7 @@ export const setServerAIConsent = async (
       settings: {
         ai: {
           consentGranted: input.granted,
-          consentSource: input.source,
+          consentSource: 'v2:' + input.source,
           consentUpdatedAt: serverTimestamp(),
         },
       },

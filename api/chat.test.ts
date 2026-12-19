@@ -134,6 +134,7 @@ describe('api/chat', () => {
         settings: {
           ai: {
             consentGranted: true,
+            consentSource: 'v2:ai_chat',
           },
         },
       }),
@@ -153,6 +154,73 @@ describe('api/chat', () => {
         set: vi.fn(),
       }),
     );
+  });
+
+  it.each([true, false])(
+    'streams only reply text and requires completion (%s)',
+    async (completed) => {
+      process.env.OPENAI_API_KEY = 'test-key';
+      const result: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
+      const req = createReq({
+        authorization: 'Bearer test',
+        body: { message: 'Hola', useOpenAI: true },
+      });
+      req.headers.accept = 'application/x-ndjson';
+      const write = vi.fn(),
+        end = vi.fn();
+      const res = Object.assign(createRes(result), { write, end });
+      const events: unknown[] = [
+        { type: 'response.reasoning_summary_text.delta', delta: 'ignore' },
+        { type: 'response.output_text.delta', delta: '¡Sí!' },
+      ];
+      if (completed)
+        events.push({
+          type: 'response.completed',
+          response: {
+            status: 'completed',
+            output: [{ type: 'message', content: [{ type: 'output_text', text: '¡Sí!' }] }],
+          },
+        });
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            events.map((event) => 'data: ' + JSON.stringify(event) + '\r\n\r\n').join(''),
+          ),
+        );
+      vi.stubGlobal('fetch', fetchMock);
+      await handler(req, res);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+        model: 'gpt-6.1-terra',
+        reasoning: { effort: 'medium' },
+        store: false,
+        stream: true,
+      });
+      expect(result.headers['Content-Type']).toContain('application/x-ndjson');
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(write.mock.calls[0][0])).toEqual({ delta: '¡Sí!' });
+      expect(JSON.parse(end.mock.calls[0][0])).toMatchObject(
+        completed ? { response: '¡Sí!', provider: 'openai' } : { error: expect.any(String) },
+      );
+    },
+  );
+
+  it('requires a renewed opt-in for OpenAI before sending any data', async () => {
+    process.env.OPENAI_API_KEY = 'test-key';
+    mockGetUserDocGet.mockResolvedValueOnce({
+      exists: true,
+      data: () => ({ settings: { ai: { consentGranted: true, consentSource: 'ai_chat' } } }),
+    });
+    const result: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await handler(
+      createReq({ authorization: 'Bearer test', body: { message: 'Hola', useOpenAI: true } }),
+      createRes(result),
+    );
+    expect(result.statusCode).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('requires bearer auth even if body contains idToken', async () => {
@@ -283,7 +351,7 @@ describe('api/chat', () => {
     );
     const body = JSON.parse(String(init.body));
     expect(body.max_output_tokens).toBe(4096);
-    expect(body.reasoning.effort).toBe('high');
+    expect(body.reasoning.effort).toBe('medium');
     expect(body.store).toBe(false);
     expect(body.input).toEqual(
       expect.arrayContaining([
@@ -717,7 +785,7 @@ describe('api/chat', () => {
         RequestInit,
       ];
       expect(firestoreUrl).toBe(
-        'https://firestore.googleapis.com/v1/projects/vinctus-test/databases/(default)/documents/users/user_1?mask.fieldPaths=settings.ai.consentGranted',
+        'https://firestore.googleapis.com/v1/projects/vinctus-test/databases/(default)/documents/users/user_1?mask.fieldPaths=settings.ai.consentGranted&mask.fieldPaths=settings.ai.consentSource',
       );
       expect(firestoreInit.headers).toEqual({ Authorization: 'Bearer token_1' });
     });
