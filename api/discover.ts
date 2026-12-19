@@ -454,7 +454,7 @@ const fetchHackerNews = async (query: string, limit: number): Promise<HackerNews
     .map((result) => result.value)
     .filter(
       (item): item is Record<string, unknown> =>
-        Boolean(item) &&
+        item !== null &&
         typeof item === 'object' &&
         typeof item.title === 'string' &&
         item.title.trim().length > 0,
