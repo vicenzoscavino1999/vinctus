@@ -1,0 +1,142 @@
+name: Vinctus iPhone draft build 17
+on:
+  push:
+    branches: [fix/ios-conversations]
+    paths: [.github/workflows/vinctus-draft.yml]
+permissions: {}
+jobs:
+  store-draft:
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == 'b1fb406340277491e69dbf38e4eff93056296a1e' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ios-release
+    steps:
+      - name: Select build 17 and clarify optional AI in the existing manual draft
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {sign} from 'node:crypto';
+          import {setTimeout as wait} from 'node:timers/promises';
+
+
+          const allowed = new Map();
+          const appId = '6759394348';
+          const base = '/v1/apps/' + appId;
+          const encode = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+          const id = row => {
+            if (!/^[a-zA-Z0-9-]{1,90}$/.test(row?.id || '')) throw Error('Invalid resource ID');
+            return row.id;
+          };
+          function ensure(ok, message) { if (!ok) throw Error(message); }
+          async function apple(path, method = 'GET', data, optional = false) {
+            ensure(path.startsWith('/v1/') && !path.includes('..') && !path.includes('://'), 'Invalid path');
+            ensure(method === 'GET' || (method === 'PATCH' && data && data === allowed.get(path)), 'Unexpected action');
+            const iat = Math.floor(Date.now()/1000);
+            const head = encode({alg:'ES256',kid:process.env.ASC_KEY_ID.trim(),typ:'JWT'});
+            const claims = {iss:process.env.ASC_ISSUER_ID.trim(),iat,exp:iat+95,aud:'appstoreconnect-v1'};
+            if (method==='GET') claims.scope = ['GET '+path];
+            const unsigned = head+'.'+encode(claims);
+            const token = unsigned+'.'+sign('sha256', Buffer.from(unsigned), {key:process.env.ASC_PRIVATE_KEY,dsaEncoding:'ieee-p1363'}).toString('base64url');
+            const res = await fetch('https://api.appstoreconnect.apple.com'+path,{
+              method, redirect:'error', signal:AbortSignal.timeout(23000),
+              headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+              body: data ? JSON.stringify({data}) : undefined
+            });
+            if (!res.ok) {
+              if (optional && res.status===404) return null;
+              const {errors=[]}=await res.json().catch(()=>({}));
+              const codes=errors.map(e=>[e.code,e.source?.pointer].join(' ').replace(/[^A-Za-z/._ ]/g,'').slice(0,115));
+              console.log('Apple',method,path.split('/')[2],res.status,codes);
+              throw Error('Apple could not confirm this operation');
+            }
+            if (res.status===204) return;
+            const result=await res.json();
+            ensure(!result.links?.next,'Unexpected pagination');
+            return result.data;
+          }
+          const app=await apple(base);
+          ensure(id(app)===appId && app.attributes.bundleId==='app.vinctus.social' && app.attributes.name==='Vinctus','Unexpected app');
+          const primary=app.attributes.primaryLocale;
+          const versionList=base+'/appStoreVersions?filter[platform]=IOS';
+          async function readDraft(){
+            const versions=await apple(versionList);
+            const v=versions[0];
+            console.log('Version records',versions.length,versions.map(x=>[x.attributes.versionString,x.attributes.appVersionState,x.attributes.appStoreState].join(' ')).join(', '));
+            ensure(versions.length===1 && v.attributes.platform==='IOS' && ['1.0','1.0.0'].includes(v.attributes.versionString) && (v.attributes.appVersionState || v.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION','No unique editable iPhone 1.0 draft');
+            return v;
+          }
+          const safeDraft = async () => {
+            const row = await readDraft();
+            ensure(row.attributes.versionString === '1.0' && row.attributes.releaseType === 'MANUAL'
+                   && row.attributes.copyright && primary === 'es-MX', 'Check editable draft and manual release');
+            return row;
+          };
+          const draft = await safeDraft();
+          const version = '/v1/appStoreVersions/' + id(draft);
+          console.log('Content rights status:', app.attributes.contentRightsDeclaration || 'not set');
+          const builds = await apple('/v1/builds?filter[app]=' + appId + '&filter[version]=17' +
+            '&filter[preReleaseVersion.version]=1.0.0&filter[preReleaseVersion.platform]=IOS');
+          const candidate = builds[0];
+          ensure(builds.length === 1 && candidate.type === 'builds' && candidate.attributes.version === '17',
+                 'Expected unique production iPhone build 17');
+          const {processingState, expired, buildAudienceType, usesNonExemptEncryption} = candidate.attributes;
+          console.log('Build 17', processingState, buildAudienceType, 'expired', expired, 'non-exempt encryption', usesNonExemptEncryption);
+          ensure(processingState === 'VALID' && expired === false && buildAudienceType === 'APP_STORE_ELIGIBLE'
+                 && usesNonExemptEncryption === false, 'Build not ready for the store');
+          const detailsPath = version + '/appStoreReviewDetail';
+          const details = await apple(detailsPath);
+          function checkContact(row) {
+            return row?.type === 'appStoreReviewDetails' && row.attributes.demoAccountRequired === true &&
+              ['contactFirstName','contactLastName','contactEmail','contactPhone','demoAccountName','notes']
+                .every(k => row.attributes[k]?.trim());
+          }
+          ensure(checkContact(details), 'Verify private review fields');
+          const phrase = 'Messages are sent to external AI providers only after opt-in.';
+          const updated = 'After opt-in, Chat con IA sends the message and recent chat history to OpenAI. Arena IA sends the topic and selected characters to OpenAI. You can use the rest of Vinctus without enabling AI.';
+          const before = details.attributes.notes;
+          const notes = before.replace(phrase, updated);
+          ensure(notes.length <= 4000 && notes.includes(updated) && !notes.includes(phrase), 'Review notes changed');
+          const linked = () => apple(version + '/build');
+          const current = await linked();
+          console.log('Previous build:',current.attributes.version);
+          ensure(current.type === 'builds' && (['15','16'].includes(current.attributes.version) ||
+                 id(current) === id(candidate)), 'Unexpected previous build');
+          const locs = await apple(version + '/appStoreVersionLocalizations');
+          const spanish = locs.find(row => row.attributes.locale === primary);
+          ensure(spanish?.attributes.description && spanish.attributes.keywords && spanish.attributes.supportUrl, 'Check listing');
+          const sets = await apple('/v1/appStoreVersionLocalizations/' + id(spanish) + '/appScreenshotSets');
+          for (const set of sets) {
+            const shots = await apple('/v1/appScreenshotSets/' + id(set) + '/appScreenshots');
+            console.log(set.attributes.screenshotDisplayType, shots.filter(s => s.attributes.assetDeliveryState?.state === 'COMPLETE').length, 'complete of', shots.length);
+          }
+          const link = version + '/relationships/build';
+          const notePath = '/v1/appStoreReviewDetails/' + id(details);
+          ensure(id(await safeDraft()) === id(draft), 'Draft changed');
+          if (id(current) !== id(candidate)) {
+            allowed.set(link, {type:'builds', id:id(candidate)});
+            await apple(link, 'PATCH', allowed.get(link));
+          }
+          async function verifyBuild() {
+            for (let n=0; n<5; n++) {
+              if (n) await wait(2000);
+              if (id(await linked()) === id(candidate)) return;
+            }
+            throw Error('Build relationship not yet confirmed');
+          }
+          await verifyBuild();
+          console.log('Apple confirmed build 17 selected for the private draft');
+          if (notes !== before) {
+            const fresh = await apple(detailsPath);
+            ensure(id(fresh) === id(details) && fresh.attributes.notes === before && checkContact(fresh), 'Review notes changed');
+            allowed.set(notePath, {type:'appStoreReviewDetails', id:id(details), attributes:{notes}});
+            await apple(notePath, 'PATCH', allowed.get(notePath));
+          }
+          const saved = await apple(detailsPath);
+          ensure(checkContact(saved) && saved.attributes.notes.replace(/\r\n/g,'\n') === notes.replace(/\r\n/g,'\n'), 'Verify saved notes');
+          ensure(id(await safeDraft()) === id(draft) && id(await linked()) === id(candidate), 'Recheck draft');
+          console.log('Confirmed private iPhone draft, build 17, manual release, sign-in details and OpenAI notes.');
+          NODE
