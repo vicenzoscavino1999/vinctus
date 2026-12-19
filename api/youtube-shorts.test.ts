@@ -59,6 +59,25 @@ function createRes(result: MockResponseResult): VercelResponse {
   return res as unknown as VercelResponse;
 }
 
+function withPlaybackChecks(search: ReturnType<typeof vi.fn>) {
+  const verify = vi.fn(async () => ({
+    ok: true,
+    json: async () => ({
+      items: [
+        {
+          id: 'dQw4w9WgXcQ',
+          contentDetails: { duration: 'PT2M' },
+          status: { embeddable: true, privacyStatus: 'public', uploadStatus: 'processed' },
+        },
+      ],
+    }),
+  }));
+  vi.stubGlobal('fetch', (url: string, options: RequestInit) =>
+    new URL(url).pathname.endsWith('/videos') ? verify() : search(url, options),
+  );
+  return verify;
+}
+
 describe('api/youtube-shorts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -113,7 +132,7 @@ describe('api/youtube-shorts', () => {
       statusText: 'OK',
       text: vi.fn(async () => ''),
     } as unknown as Response);
-    vi.stubGlobal('fetch', fetchMock);
+    const verify = withPlaybackChecks(fetchMock);
 
     const firstResult: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
     await handler(
@@ -131,6 +150,7 @@ describe('api/youtube-shorts', () => {
       }),
     );
     expect((firstResult.payload as { items?: unknown[] }).items?.length).toBe(1);
+    expect(verify).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     const secondResult: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
@@ -163,7 +183,7 @@ describe('api/youtube-shorts', () => {
       statusText: 'OK',
       text: vi.fn(async () => ''),
     } as unknown as Response);
-    vi.stubGlobal('fetch', fetchMock);
+    withPlaybackChecks(fetchMock);
 
     const ip = '10.10.10.4';
     for (let index = 0; index < 4; index += 1) {
@@ -206,7 +226,7 @@ describe('api/youtube-shorts', () => {
       statusText: 'OK',
       text: vi.fn(async () => ''),
     } as unknown as Response);
-    vi.stubGlobal('fetch', fetchMock);
+    withPlaybackChecks(fetchMock);
 
     const result: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
     await handler(createReq({ query: { limit: '5', q: 'shorts fisica' } }), createRes(result));
@@ -242,7 +262,7 @@ describe('api/youtube-shorts', () => {
       .mockResolvedValue(
         youtubeResponse([{ id: { videoId: 'dQw4w9WgXcQ' }, snippet: { title: 'Short' } }]),
       );
-    vi.stubGlobal('fetch', fetchMock);
+    withPlaybackChecks(fetchMock);
 
     const result: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
     await handler(createReq({ query: { q: 'shorts ciencia historia' } }), createRes(result));
@@ -253,6 +273,8 @@ describe('api/youtube-shorts', () => {
     expect(params.get('order')).toBe('relevance');
     expect(params.get('relevanceLanguage')).toBe('es');
     expect(params.get('videoDuration')).toBe('short');
+    expect(params.get('safeSearch')).toBe('strict');
+    expect(params.get('videoSyndicated')).toBe('true');
     expect(result.payload).toEqual(expect.objectContaining({ query: 'shorts ciencia historia' }));
   });
 
@@ -263,7 +285,7 @@ describe('api/youtube-shorts', () => {
       .mockResolvedValueOnce(
         youtubeResponse([{ id: { videoId: 'dQw4w9WgXcQ' }, snippet: { title: 'Short' } }]),
       );
-    vi.stubGlobal('fetch', fetchMock);
+    withPlaybackChecks(fetchMock);
 
     const result: MockResponseResult = { headers: {}, payload: null, statusCode: 200 };
     await handler(createReq({ query: { q: 'shorts ciencia' } }), createRes(result));
@@ -271,12 +293,12 @@ describe('api/youtube-shorts', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(searchedParams(fetchMock, 1).get('q')).toBe('#shorts');
     expect((result.payload as { items?: unknown[] }).items).toHaveLength(1);
-    expect((result.payload as { ttlSeconds?: number }).ttlSeconds).toBe(259200);
+    expect((result.payload as { ttlSeconds?: number }).ttlSeconds).toBe(3600);
   });
 
   it('keeps an empty answer only a few minutes', async () => {
     const fetchMock = vi.fn().mockResolvedValue(youtubeResponse([]));
-    vi.stubGlobal('fetch', fetchMock);
+    withPlaybackChecks(fetchMock);
     const start = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
 

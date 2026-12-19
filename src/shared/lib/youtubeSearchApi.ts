@@ -1,4 +1,5 @@
 export type YouTubeSearchVideo = {
+  verifiedForPlayback?: boolean;
   channelId: string | null;
   channelTitle: string | null;
   description: string | null;
@@ -113,6 +114,7 @@ export const fetchYouTubeSearchVideos = async ({
   }
 
   const parsed = payload as YouTubeSearchResponse;
+  parsed.items = parsed.items.filter((video) => video.verifiedForPlayback === true);
   LOCAL_CACHE.set(cacheKey, {
     expiresAt: now + LOCAL_CACHE_TTL_MS,
     payload: parsed,

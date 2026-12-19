@@ -12,34 +12,11 @@ import { fetchYouTubeShorts, type YouTubeShortVideo } from '@/shared/lib/youtube
 const MAX_STORY_GROUPS = 20;
 const SHORTS_FETCH_LIMIT = 50;
 const SHORTS_TARGET_COUNT = 20;
-const SHORTS_SPREAD_WINDOW_MS = 20 * 60 * 60 * 1000;
 const SHORTS_DEFAULT_QUERY = 'shorts ciencia tecnologia musica historia naturaleza filosofia';
-const FALLBACK_SHORT_VIDEO_IDS = [
-  'jNQXAC9IVRw',
-  'dQw4w9WgXcQ',
-  '9bZkp7q19f0',
-  '3JZ_D3ELwOQ',
-  'fRh_vgS2dFE',
-  'kXYiU_JCYtU',
-  'uelHwf8o7_U',
-  'RgKAFK5djSk',
-  'JGwWNGJdvx8',
-  'CevxZvSJLk8',
-  'YQHsXMglC9A',
-  'OPf0YbXqDm0',
-  '2Vv-BfVoq4g',
-  'hT_nvWreIhg',
-  'pRpeEdMmmQ0',
-  'e-ORhEE9VVg',
-  'ktvTqknDobU',
-  '60ItHLz5WEA',
-  '09R8_2nJtjg',
-  'hLQl3WQQoQ0',
-];
-
 export type StoryFeedItem = {
   id: string;
   source: 'story' | 'seededShort';
+  youtubeTitle?: string;
   ownerId: string;
   ownerName: string;
   ownerPhoto: string | null;
@@ -97,6 +74,16 @@ const buildRotatingShortItems = (videos: YouTubeShortVideo[]): StoryFeedItem[] =
 
   const dayKey = new Date().toISOString().slice(0, 10);
   const ranked = videos
+    .filter(
+      (video) =>
+        video.verifiedForPlayback === true &&
+        /^[A-Za-z0-9_-]{11}$/.test(video.videoId) &&
+        video.title?.trim() &&
+        video.channelTitle?.trim() &&
+        video.thumbnailUrl?.startsWith('https://i.ytimg.com/') &&
+        video.publishedAt &&
+        Number.isFinite(Date.parse(video.publishedAt)),
+    )
     .map((video) => ({
       score: hashString(`${dayKey}:pick:${video.videoId}`),
       video,
@@ -104,46 +91,25 @@ const buildRotatingShortItems = (videos: YouTubeShortVideo[]): StoryFeedItem[] =
     .sort((a, b) => a.score - b.score);
 
   const selected = ranked.slice(0, SHORTS_TARGET_COUNT).map(({ video }) => video);
-  const nowMs = Date.now();
-
-  return selected.map((video, index) => {
-    const createdOffsetMs =
-      hashString(`${dayKey}:time:${video.videoId}:${index}`) % SHORTS_SPREAD_WINDOW_MS;
-    const createdAt = new Date(nowMs - createdOffsetMs);
-    const expiresAt = new Date(createdAt.getTime() + STORY_DURATION_MS);
-    const thumbnailUrl =
-      video.thumbnailUrl ?? `https://i.ytimg.com/vi/${video.videoId}/hqdefault.jpg`;
-    const ownerName = video.channelTitle?.trim() || 'YouTube Shorts';
-
+  const expiresAt = new Date(Date.now() + STORY_DURATION_MS);
+  return selected.map((video) => {
+    const thumbnailUrl = video.thumbnailUrl;
     return {
+      youtubeTitle: video.title,
       id: `yt-short-${video.videoId}`,
       source: 'seededShort',
       ownerId: `${SEEDED_OWNER_PREFIX}${video.videoId}`,
-      ownerName,
+      ownerName: video.channelTitle!,
       ownerPhoto: thumbnailUrl,
       mediaType: 'video',
       mediaUrl: video.watchUrl,
       mediaPath: `youtube:${video.videoId}`,
       thumbUrl: thumbnailUrl,
-      createdAt,
+      createdAt: new Date(video.publishedAt!),
       expiresAt,
     } satisfies StoryFeedItem;
   });
 };
-
-const buildFallbackShortVideos = (): YouTubeShortVideo[] =>
-  FALLBACK_SHORT_VIDEO_IDS.map((videoId, index) => ({
-    channelId: `fallback-channel-${index + 1}`,
-    channelTitle: 'YouTube Shorts',
-    description: 'Short recomendado mientras carga el feed en vivo.',
-    embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}`,
-    liveBroadcastContent: 'none',
-    publishedAt: null,
-    thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-    title: `Short #${index + 1}`,
-    videoId,
-    watchUrl: `https://www.youtube.com/watch?v=${videoId}`,
-  }));
 
 const mergeActiveItems = (items: StoryFeedItem[]): StoryFeedItem[] => {
   const nowMs = Date.now();
@@ -281,11 +247,9 @@ export const useStories = ({ userId, userDisplayName, userPhotoURL }: UseStories
         query: SHORTS_DEFAULT_QUERY,
       });
       if (isStale()) return;
-      const sourceVideos = shorts.items.length > 0 ? shorts.items : buildFallbackShortVideos();
-      seededShortItems = buildRotatingShortItems(sourceVideos);
+      seededShortItems = buildRotatingShortItems(shorts.items);
     } catch (shortsError) {
       console.warn('[StoriesWidget] Error loading seeded YouTube Shorts:', shortsError);
-      seededShortItems = buildRotatingShortItems(buildFallbackShortVideos());
     }
 
     const realItemsCount = nextItems.length;
@@ -356,7 +320,7 @@ export const useStories = ({ userId, userDisplayName, userPhotoURL }: UseStories
       (group) => group.ownerId !== userId && !isSeededOwner(group.ownerId),
     );
     const seededGroups = grouped.filter((group) => isSeededOwner(group.ownerId));
-    const otherGroups = [...realFriendGroups, ...seededGroups];
+    const otherGroups = realFriendGroups;
     const maxOtherGroups = ownGroup ? Math.max(0, MAX_STORY_GROUPS - 1) : MAX_STORY_GROUPS;
     const limitedGroups = ownGroup
       ? [
@@ -369,11 +333,7 @@ export const useStories = ({ userId, userDisplayName, userPhotoURL }: UseStories
         ]
       : otherGroups.slice(0, maxOtherGroups);
 
-    if (limitedGroups.length > MAX_STORY_GROUPS) {
-      return limitedGroups.slice(0, MAX_STORY_GROUPS);
-    }
-
-    return limitedGroups;
+    return [...limitedGroups, ...seededGroups];
   }, [items, userDisplayName, userId, userPhotoURL]);
 
   const ownGroup = useMemo(

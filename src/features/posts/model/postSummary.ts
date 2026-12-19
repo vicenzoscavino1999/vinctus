@@ -1,5 +1,4 @@
 import type { PostMedia, PostRead } from '@/shared/lib/firestore/posts';
-import { getYouTubeThumbnailUrl } from '@/shared/lib/youtube';
 
 export type PostSummary = {
   postId: string;
@@ -24,11 +23,7 @@ export const toPostSummary = (
   overrides: PostSummaryOverrides = {},
 ): PostSummary => {
   const displayText = post.text?.trim() || post.content?.trim() || '';
-  const videoUrl = post.media?.find((item) => item.type === 'video')?.url ?? null;
-  const imageUrl =
-    post.media?.find((item) => item.type === 'image')?.url ??
-    (videoUrl ? getYouTubeThumbnailUrl(videoUrl) : null) ??
-    null;
+  const imageUrl = post.media?.find((item) => item.type === 'image')?.url ?? null;
 
   return {
     postId: post.postId || post.id,

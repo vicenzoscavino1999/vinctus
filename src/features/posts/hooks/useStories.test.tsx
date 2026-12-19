@@ -85,7 +85,41 @@ describe('useStories', () => {
     expect(result.current.friendGroups.some((g) => g.ownerId === 'friend_1')).toBe(false);
   });
 
-  it('expone error cuando fallan historias reales aunque existan Shorts de respaldo', async () => {
+  it('solo recomienda videos verificados y conserva su fecha real', async () => {
+    mockGetBlockedUsers.mockResolvedValue([]);
+    mockGetFriendIds.mockResolvedValue([]);
+    mockGetFollowingIds.mockResolvedValue([]);
+    mockGetStoriesForOwners.mockResolvedValue([]);
+    const item = {
+      verifiedForPlayback: true,
+      videoId: 'abcde123456',
+      title: 'Océanos',
+      channelTitle: 'Ciencia',
+      publishedAt: '2020-01-01T12:00:00Z',
+      thumbnailUrl: 'https://i.ytimg.com/vi/abcde123456/default.jpg',
+      watchUrl: 'https://www.youtube.com/watch?v=abcde123456',
+    };
+    mockFetchYouTubeShorts.mockResolvedValue({
+      items: [
+        item,
+        { ...item, videoId: 'unsafe12345', verifiedForPlayback: false },
+        { ...item, videoId: 'emptyt12345', title: '' },
+      ],
+    });
+    const { result } = renderHook(() => useStories({ userId: 'me_1' }));
+    await waitFor(() => expect(result.current.groups).toHaveLength(1));
+    const story = result.current.groups[0].items[0];
+    expect(story.youtubeTitle).toBe(item.title);
+    expect(story.createdAt).toEqual(new Date(item.publishedAt));
+    expect(story.expiresAt.getTime()).toBeGreaterThan(Date.now());
+    mockFetchYouTubeShorts.mockRejectedValue(new Error('offline'));
+    await act(async () => {
+      await result.current.refreshStories();
+    });
+    expect(result.current.groups).toEqual([]);
+  });
+
+  it('expone el error sin inventar historias si la API no devuelve videos', async () => {
     mockGetStoriesForOwners.mockRejectedValue(new Error('network-error'));
     mockGetFriendIds.mockRejectedValue(new Error('network-error'));
     mockGetFollowingIds.mockRejectedValue(new Error('network-error'));
@@ -98,6 +132,6 @@ describe('useStories', () => {
       expect(result.current.error).toBe('No se pudieron cargar historias.');
     });
 
-    expect(result.current.groups.length).toBeGreaterThan(0);
+    expect(result.current.groups).toEqual([]);
   });
 });

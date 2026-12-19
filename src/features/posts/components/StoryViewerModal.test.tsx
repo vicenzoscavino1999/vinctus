@@ -208,6 +208,8 @@ describe('StoryViewerModal', () => {
       'video',
       'seededShort',
     );
+    shortStory.mediaPath = 'youtube:abcde123456';
+    shortStory.youtubeTitle = 'Océanos';
     const brokenGroup: StoryViewerGroup[] = [
       {
         ownerId: 'owner-1',
@@ -240,6 +242,18 @@ describe('StoryViewerModal', () => {
     expect(screen.getByText('No se pudo cargar la historia')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    const iframe = screen.getByTitle('Océanos');
+    expect(iframe).toHaveAttribute(
+      'src',
+      expect.stringContaining('youtube-nocookie.com/embed/abcde123456'),
+    );
+    expect(screen.getByRole('link', { name: /YouTube · Canal Short/ })).toHaveAttribute(
+      'href',
+      'https://www.youtube.com/watch?v=abcde123456',
+    );
+    const navigation = screen.getByRole('navigation', { name: 'Navegación de historias' });
+    expect(navigation).toContainElement(screen.getByRole('button', { name: 'Anterior' }));
+    expect(iframe.parentElement).not.toContainElement(navigation);
     expect(screen.queryByRole('button', { name: 'Más opciones' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Eliminar historia' })).not.toBeInTheDocument();
   });

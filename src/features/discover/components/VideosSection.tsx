@@ -30,7 +30,7 @@ export default function VideosSection() {
   }, [input]);
 
   const videos = useSessionResource(
-    `discover:videos:${query.toLowerCase()}`,
+    `discover:verified-videos:${query.toLowerCase()}`,
     () => fetchYouTubeSearchVideos({ query, limit: VIDEOS_IN_DISCOVER }),
     10 * 60_000,
   );
@@ -107,7 +107,7 @@ function VideoCard({ video, onPlay }: { video: YouTubeSearchVideo; onPlay: () =>
             src={video.thumbnailUrl}
             alt=""
             loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            className="h-full w-full object-contain"
           />
         )}
         <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/25">
@@ -116,7 +116,11 @@ function VideoCard({ video, onPlay }: { video: YouTubeSearchVideo; onPlay: () =>
           </span>
         </span>
       </span>
-      <span className="mt-2.5 line-clamp-2 block text-sm font-medium leading-snug text-white">
+      <span className="mt-2.5 flex items-center gap-2.5 text-xs text-neutral-300">
+        <img src="/youtube-icon.png" width={23} height={16} alt="" />
+        YouTube
+      </span>
+      <span className="mt-1 line-clamp-2 block text-sm font-medium leading-snug text-white">
         {video.title}
       </span>
       {video.channelTitle && (
@@ -160,7 +164,7 @@ function VideoPlayerDialog({ video, onClose }: { video: YouTubeSearchVideo; onCl
         className="w-full max-w-4xl overflow-hidden rounded-2xl border border-white/10 bg-neutral-950 shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="aspect-video bg-black">
+        <div className="aspect-video min-h-[200px] bg-black">
           <iframe
             src={`https://www.youtube-nocookie.com/embed/${video.videoId}?rel=0&autoplay=1`}
             title={video.title}

@@ -46,6 +46,7 @@ const StoriesWidget = () => {
   const [viewerState, setViewerState] = useState<{
     uid: string | null;
     isOpen: boolean;
+    youtube?: boolean;
     initialGroupIndex: number;
     initialStoryIndex: number;
   }>({ uid: null, isOpen: false, initialGroupIndex: 0, initialStoryIndex: 0 });
@@ -93,6 +94,9 @@ const StoriesWidget = () => {
       })),
     [groups],
   );
+
+  const personal = viewerGroups.filter((group) => group.stories[0]?.source !== 'seededShort');
+  const videos = viewerGroups.filter((group) => group.stories[0]?.source === 'seededShort');
 
   if (!user) return null;
 
@@ -145,10 +149,14 @@ const StoriesWidget = () => {
   };
 
   const openViewer = (group: StoryGroup, initialStoryIndex: number = 0) => {
-    const groupIndex = viewerGroups.findIndex((item) => item.ownerId === group.ownerId);
+    const youtube = group.items[0]?.source === 'seededShort';
+    const groupIndex = (youtube ? videos : personal).findIndex(
+      (item) => item.ownerId === group.ownerId,
+    );
     if (groupIndex < 0) return;
     setViewerState({
       uid: user.uid,
+      youtube,
       isOpen: true,
       initialGroupIndex: groupIndex,
       initialStoryIndex,
@@ -211,34 +219,67 @@ const StoriesWidget = () => {
             ))}
           </div>
         ) : (
-          friendGroups.map((group) => (
-            <button
-              key={group.ownerId}
-              onClick={() => openViewer(group)}
-              className="flex-shrink-0 flex flex-col items-center gap-2 text-center group"
-            >
-              <div
-                className={`w-16 h-16 rounded-full border-2 ${isGroupSeen(group) ? 'border-neutral-700' : 'border-amber-400'} bg-neutral-900 flex items-center justify-center overflow-hidden`}
+          friendGroups
+            .filter((group) => group.items[0]?.source !== 'seededShort')
+            .map((group) => (
+              <button
+                key={group.ownerId}
+                onClick={() => openViewer(group)}
+                className="flex-shrink-0 flex flex-col items-center gap-2 text-center group"
               >
-                {group.ownerPhoto ? (
-                  <img
-                    src={group.ownerPhoto}
-                    alt={group.ownerName}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span className="text-lg font-serif text-neutral-200">
-                    {(group.ownerName || 'U')[0]}
-                  </span>
-                )}
-              </div>
-              <span className="max-w-[80px] truncate text-xs text-neutral-400 group-hover:text-neutral-200 transition-colors">
-                {group.ownerName || 'Usuario'}
-              </span>
-            </button>
-          ))
+                <div
+                  className={`w-16 h-16 rounded-full border-2 ${isGroupSeen(group) ? 'border-neutral-700' : 'border-amber-400'} bg-neutral-900 flex items-center justify-center overflow-hidden`}
+                >
+                  {group.ownerPhoto ? (
+                    <img
+                      src={group.ownerPhoto}
+                      alt={group.ownerName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-lg font-serif text-neutral-200">
+                      {(group.ownerName || 'U')[0]}
+                    </span>
+                  )}
+                </div>
+                <span className="max-w-[80px] truncate text-xs text-neutral-400 group-hover:text-neutral-200 transition-colors">
+                  {group.ownerName || 'Usuario'}
+                </span>
+              </button>
+            ))
         )}
       </div>
+
+      {!loading && videos.length > 0 && (
+        <section
+          aria-label="Recomendaciones de YouTube"
+          className="mt-3 flex gap-4 overflow-x-auto pb-2 scrollbar-hide"
+        >
+          {friendGroups
+            .filter((group) => group.items[0]?.source === 'seededShort')
+            .map((group) => (
+              <button
+                key={group.ownerId}
+                onClick={() => openViewer(group)}
+                className="w-44 shrink-0 text-left self-start"
+              >
+                <img
+                  src={group.items[0].thumbUrl ?? undefined}
+                  alt=""
+                  loading="lazy"
+                  className="w-full aspect-video object-contain bg-black"
+                />
+                <span className="mt-2 flex items-center gap-2.5 text-xs text-neutral-300">
+                  <img src="/youtube-icon.png" alt="" width={23} height={16} />
+                  <span className="truncate">YouTube · {group.ownerName}</span>
+                </span>
+                <span className="mt-1 line-clamp-2 text-sm text-neutral-100">
+                  {group.items[0].youtubeTitle}
+                </span>
+              </button>
+            ))}
+        </section>
+      )}
 
       <StoryComposerModal
         isOpen={isComposerOpen}
@@ -253,7 +294,7 @@ const StoriesWidget = () => {
       {activeViewerState.isOpen && (
         <StoryViewerModal
           isOpen={activeViewerState.isOpen}
-          groups={viewerGroups}
+          groups={activeViewerState.youtube ? videos : personal}
           initialGroupIndex={activeViewerState.initialGroupIndex}
           initialStoryIndex={activeViewerState.initialStoryIndex}
           currentUserId={user.uid}
