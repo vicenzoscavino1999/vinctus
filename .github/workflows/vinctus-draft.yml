@@ -1,4 +1,4 @@
-name: Vinctus content rights for the iPhone draft
+name: Vinctus verify saved iPhone draft
 on:
   push:
     branches: [fix/ios-conversations]
@@ -6,12 +6,12 @@ on:
 permissions: {}
 jobs:
   store-draft:
-    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == 'f5a133ef5fbbe5b815f6c20d035f692a21cb9779' && github.run_attempt == 1
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '14381860b9d39cdf720ba0cae29395f3c399f903' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: ios-release
     steps:
-      - name: Record confirmed third-party rights only after verifying distribution
+      - name: Read content declaration, listing and availability back from Apple
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -23,7 +23,7 @@ jobs:
           import {setTimeout as wait} from 'node:timers/promises';
 
 
-          const allowed = new Map();
+
           const appId = '6759394348';
           const base = '/v1/apps/' + appId;
           const encode = o => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -34,7 +34,7 @@ jobs:
           function ensure(ok, message) { if (!ok) throw Error(message); }
           async function apple(path, method = 'GET', data, optional = false, full = false) {
             ensure((path.startsWith('/v1/') || (method==='GET' && path.startsWith('/v2/appAvailabilities/'))) && !path.includes('..') && !path.includes('://'), 'Invalid path');
-            ensure(method === 'GET' || (method === 'PATCH' && path === base && data && data === allowed.get(path)), 'Unexpected action');
+            ensure(method === 'GET', 'Unexpected action');
             const iat = Math.floor(Date.now()/1000);
             const head = encode({alg:'ES256',kid:process.env.ASC_KEY_ID.trim(),typ:'JWT'});
             const claims = {iss:process.env.ASC_ISSUER_ID.trim(),iat,exp:iat+95,aud:'appstoreconnect-v1'};
@@ -88,25 +88,24 @@ jobs:
           ensure(territories.length === 175 && new Set(included).size === 165 && included.includes('PER') &&
             !included.includes('CHN') && avail.attributes.availableInNewTerritories === false &&
             excluded.join(',') === 'ARE,AUS,BRA,CHN,GRC,IDN,IND,MYS,PRT,TUR', 'Verify territory selection before declaration');
-          const declaration = 'USES_THIRD_PARTY_CONTENT';
-          ensure(!app.attributes.contentRightsDeclaration || app.attributes.contentRightsDeclaration === declaration, 'Unexpected declaration');
-          ensure(id(await safeDraft()) === id(draft), 'Check draft');
-          if (!app.attributes.contentRightsDeclaration) {
-            const data = {type:'apps',id:appId,attributes:{contentRightsDeclaration:declaration}};
-            allowed.set(base, data);
-            await apple(base, 'PATCH', data);
+          let declaration;
+          for (let i = 0; i < 4; i++) {
+            if (i) await wait(6000);
+            const rights = await apple(base+'?fields[apps]=contentRightsDeclaration,bundleId');
+            ensure(id(rights) === appId && rights.attributes.bundleId === app.attributes.bundleId, 'Unexpected app');
+            declaration = rights.attributes.contentRightsDeclaration;
+            console.log('Content rights in Apple:', declaration || 'empty', 'field present:', Object.hasOwn(rights.attributes,'contentRightsDeclaration'));
+            if (declaration) break;
           }
-          const saved = await apple(base);
-          ensure(saved.attributes.contentRightsDeclaration === declaration, 'Check declaration');
-          ensure(id(await safeDraft()) === id(draft) && id(await apple(version + '/build')) === id(build), 'Check draft status');
-          console.log('Apple confirmed', declaration, 'for Vinctus. Build 17, draft status and manual release retained.');
-          const info = (await apple(base+'/appInfos')).find(r=>(r.attributes.state || r.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION');
+          console.log('Private draft, build',build.attributes.version, 'release',draft.attributes.releaseType);
+          const info = (await apple(base+'/appInfos?include=primaryCategory')).find(r=>(r.attributes.state || r.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION');
           if (info) {
             const loc = (await apple('/v1/appInfos/' + id(info) + '/appInfoLocalizations')).find(r => r.attributes.locale === primary);
-            console.log('Listing privacy URL', loc?.attributes.privacyPolicyUrl === 'https://vinctus.vercel.app/privacy.html', 'name and subtitle', Boolean(loc?.attributes.name && loc?.attributes.subtitle));
+            console.log('Listing privacy URL', loc?.attributes.privacyPolicyUrl === 'https://vinctus.vercel.app/privacy.html', 'name and subtitle', Boolean(loc?.attributes.name && loc?.attributes.subtitle), 'primary category', info.relationships?.primaryCategory?.data?.id);
           }
           const schedule = await apple(base+'/appPriceSchedule');
           const pricing = await apple('/v1/appPriceSchedules/' + id(schedule) + '/manualPrices?include=appPricePoint&limit=200', 'GET', undefined, false, true);
           const prices = pricing.included?.filter(row=>row.type==='appPricePoints').map(row=>Number(row.attributes.customerPrice)) || [];
           console.log('Manual price points', prices.length, 'all free', prices.length>0 && prices.every(value=>value===0));
+          ensure(declaration === 'USES_THIRD_PARTY_CONTENT', 'Check content rights');
           NODE
