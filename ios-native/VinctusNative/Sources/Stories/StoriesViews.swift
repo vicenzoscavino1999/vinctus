@@ -26,9 +26,9 @@ struct StoriesBar: View {
     visibleGroups.first { $0.ownerID == authVM.currentUserID }
   }
 
-  private var otherGroups: [StoryGroup] {
-    visibleGroups.filter { $0.ownerID != authVM.currentUserID }
-  }
+  private var people: [StoryGroup] { visibleGroups.filter { !$0.isYouTubeShorts } }
+  private var recommendations: [StoryGroup] { visibleGroups.filter { $0.isYouTubeShorts } }
+  private var otherGroups: [StoryGroup] { people.filter { $0.ownerID != authVM.currentUserID } }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -63,9 +63,7 @@ struct StoriesBar: View {
               StoryCircle(
                 name: group.ownerName,
                 photoURL: group.ownerPhotoURL,
-                label: group.isYouTubeShorts
-                  ? group.ownerName
-                  : (group.ownerName.components(separatedBy: " ").first ?? group.ownerName),
+                label: group.ownerName.components(separatedBy: " ").first ?? group.ownerName,
                 isUnseen: !vm.isSeen(group)
               )
             }
@@ -73,6 +71,31 @@ struct StoriesBar: View {
           }
         }
         .padding(.vertical, 2)
+      }
+      if !recommendations.isEmpty {
+        ScrollView(.horizontal, showsIndicators: false) {
+          LazyHStack(alignment: .top, spacing: 14) {
+            ForEach(recommendations) { group in
+              Button { open(group) } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                  AsyncImage(url: group.ownerPhotoURL.flatMap { URL(string: $0) }) { image in
+                    image.resizable().scaledToFit()
+                  } placeholder: { Color.clear }
+                  .frame(width: 168, height: 95)
+                  .background(Color.black)
+                  HStack(spacing: 9) {
+                    Image("YouTubeIcon").renderingMode(.original).accessibilityHidden(true)
+                    Text("YouTube · \(group.ownerName)").font(.caption).lineLimit(1)
+                  }
+                  Text(group.stories.first?.youtubeTitle ?? "").font(.footnote.weight(.medium))
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                }
+                .frame(width: 168, alignment: .leading)
+              }
+              .buttonStyle(.plain)
+            }
+          }
+        }
       }
     }
     .task(id: authVM.currentUserID ?? "anon") {
@@ -84,7 +107,7 @@ struct StoriesBar: View {
       await vm.load()
       // Screenshot builds open the first story of a kind with `-VinctusOpenStory shorts|people`.
       if let kind = AppRepos.demoArgument("-VinctusOpenStory"),
-        let group = otherGroups.first(where: { $0.isYouTubeShorts == (kind == "shorts") })
+        let group = visibleGroups.first(where: { $0.isYouTubeShorts == (kind == "shorts") })
       {
         open(group)
       }
@@ -104,7 +127,7 @@ struct StoriesBar: View {
       StoryComposerSheet(draft: draft, vm: vm)
     }
     .fullScreenCover(item: $viewer) { start in
-      StoryViewer(groups: visibleGroups, start: start, vm: vm)
+      StoryViewer(groups: start.youtube ? recommendations : people, start: start, vm: vm)
     }
   }
 
@@ -140,8 +163,9 @@ struct StoriesBar: View {
   }
 
   private func open(_ group: StoryGroup) {
-    guard let index = visibleGroups.firstIndex(where: { $0.ownerID == group.ownerID }) else { return }
-    viewer = StoryViewerStart(groupIndex: index)
+    let groups = group.isYouTubeShorts ? recommendations : people
+    guard let index = groups.firstIndex(where: { $0.ownerID == group.ownerID }) else { return }
+    viewer = StoryViewerStart(groupIndex: index, youtube: group.isYouTubeShorts)
   }
 }
 

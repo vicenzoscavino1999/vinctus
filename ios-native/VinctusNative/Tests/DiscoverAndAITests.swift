@@ -564,7 +564,7 @@ final class DiscoverLiveDecodingTests: XCTestCase {
         #"{"data":[{"id":"w1","type":"Artículo","title":"Roma","summary":"Historia","link":"javascript:alert(1)","thumbnail":"https://upload.wikimedia.org/roma.jpg"}]}"#,
         "Roma",
         nil,
-        "https://upload.wikimedia.org/roma.jpg"
+        nil
       ),
       (
         "hackernews",
@@ -575,7 +575,7 @@ final class DiscoverLiveDecodingTests: XCTestCase {
       ),
       (
         "openlibrary",
-        #"{"data":[{"id":"ol1","type":"Libro","title":"Ficciones","authors":"Borges","firstPublished":1944,"link":"https://openlibrary.org/works/OL1W","cover":null}]}"#,
+        #"{"data":[{"id":"ol1","type":"Libro","title":"Ficciones","authors":"Borges","firstPublished":1944,"link":"https://openlibrary.org/works/OL1W","cover":"https://covers.openlibrary.org/b/id/1-M.jpg"}]}"#,
         "Ficciones",
         "https://openlibrary.org/works/OL1W",
         nil
@@ -585,7 +585,7 @@ final class DiscoverLiveDecodingTests: XCTestCase {
         #"{"data":[{"id":7,"type":"Observación","species":"Quetzal","scientificName":"Pharomachrus","location":"Costa Rica","observer":"Ana","link":"https://www.inaturalist.org/observations/7","photo":"https://static.inaturalist.org/7.jpg"}]}"#,
         "Quetzal",
         "https://www.inaturalist.org/observations/7",
-        "https://static.inaturalist.org/7.jpg"
+        nil
       ),
       (
         "lastfm",
@@ -602,6 +602,10 @@ final class DiscoverLiveDecodingTests: XCTestCase {
       XCTAssertEqual(items.count, 1, "source=\(testCase.source)")
       XCTAssertEqual(items.first?.title, testCase.expectedTitle, "source=\(testCase.source)")
       XCTAssertEqual(items.first?.linkURL?.absoluteString, testCase.expectedLink, "source=\(testCase.source)")
+      if testCase.source == "wikipedia" {
+        XCTAssertEqual(items.first?.subtitle, "")
+        XCTAssertEqual(items.first?.meta, "Wikipedia")
+      }
       XCTAssertEqual(items.first?.imageURL?.absoluteString, testCase.expectedImage, "source=\(testCase.source)")
     }
 
