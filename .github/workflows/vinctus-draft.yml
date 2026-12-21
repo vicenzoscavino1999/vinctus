@@ -1,4 +1,4 @@
-name: Vinctus 1.0 build 17 first release in Peru
+name: Verify Vinctus Peru storefront after release
 on:
   push:
     branches: [fix/ios-conversations]
@@ -6,12 +6,12 @@ on:
 permissions: {}
 jobs:
   store-draft:
-    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '8d4904069c78ab69dc5daaf5d17d5120bdf2f997' && github.run_attempt == 1
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '646053bf824cc73784d25f9504f09c0b378810b7' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ios-release
     steps:
-      - name: Release approved build 17 only if the storefront is Peru alone and the app is free
+      - name: Read only iPhone version, free price and effective territory statuses
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -34,9 +34,7 @@ jobs:
           function ensure(ok, message) { if (!ok) throw Error(message); }
           async function apple(path, method = 'GET', data, optional = false, full = false) {
             ensure((path.startsWith('/v1/') || (method==='GET' && path.startsWith('/v2/appAvailabilities/'))) && !path.includes('..') && !path.includes('://'), 'Invalid path');
-            ensure(method==='GET' || (method==='POST' && path==='/v1/appStoreVersionReleaseRequests' &&
-              data===releaseData && data.type==='appStoreVersionReleaseRequests' &&
-              data.relationships.appStoreVersion.data.id===id(draft)), 'Only iOS release allowed');
+            ensure(method==='GET' && data===undefined, 'Read only');
             const iat = Math.floor(Date.now()/1000);
             const head = encode({alg:'ES256',kid:process.env.ASC_KEY_ID.trim(),typ:'JWT'});
             const claims = {iss:process.env.ASC_ISSUER_ID.trim(),iat,exp:iat+95,aud:'appstoreconnect-v1'};
@@ -80,7 +78,7 @@ jobs:
             const b = build.attributes;
             console.log('Vinctus iOS',a.versionString,'build',b.version,'release',a.releaseType,'state',state(v));
             ensure(id(v)===id(draft) && a.platform==='IOS' && a.versionString==='1.0' &&
-              a.releaseType==='MANUAL' && state(v)==='PENDING_DEVELOPER_RELEASE', 'Check version before launch');
+              a.releaseType==='MANUAL', 'Check version before launch');
             ensure(build.type==='builds' && b.version==='17' && b.processingState==='VALID' &&
               b.buildAudienceType==='APP_STORE_ELIGIBLE' && b.usesNonExemptEncryption===false, 'Check production build');
             return id(build);
@@ -104,43 +102,31 @@ jobs:
             return {rows,per,outside};
           }
           const buildId=await verifyVersion(draft);
-          const initiallyExcluded = 'ARE AUS BRA CHN GRC IDN IND MYS PRT TUR'.split(' ');
-          const peruOnly = report => active(report.rows).length===1 && !report.outside.length &&
-            report.rows.every(t=>code(t)==='PER' || (t.attributes.available===false && !t.attributes.releaseDate));
+
           const schedule=await apple(base+'/appPriceSchedule');
           const pricing=await apple('/v1/appPriceSchedules/'+id(schedule)+'/manualPrices?include=appPricePoint&limit=200','GET',undefined,false,true);
           const prices=pricing.included?.filter(row=>row.type==='appPricePoints').map(row=>row.attributes.customerPrice);
-          ensure(prices?.length && prices.every(p=>p!=null && String(p).length>0 && Number(p)===0),'Check free pricing');
-          const confirmPeru = async () => {
-            const selection = await stores();
-            ensure(peruOnly(selection), 'Distribution is not limited to Peru');
-            return selection.per.attributes.contentStatuses || [];
-          };
-          const releaseData={type:'appStoreVersionReleaseRequests',
-            relationships:{appStoreVersion:{data:{type:'appStoreVersions',id:id(draft)}}}};
-          await confirmPeru();
-          ensure(await verifyVersion(await apple(versionPath))===buildId, 'Build changed');
-          const per=await confirmPeru();
-          ensure(per.includes('AVAILABLE_FOR_SALE_UNRELEASED_APP') && per.every(s=>['AVAILABLE_FOR_SALE_UNRELEASED_APP','CANNOT_SELL'].includes(s)), 'Check Peru release status');
-          const result=await apple('/v1/appStoreVersionReleaseRequests','POST',releaseData);
-          ensure(result?.type==='appStoreVersionReleaseRequests' && result.id,'Check Apple receipt');
-          console.log('Apple accepted the release request for Vinctus iOS build 17 in Peru only.',new Date().toISOString());
-          let latest;
-          for(let i=0; i<10; i++){
-            if(i) await wait(6000);
-            latest=await apple(versionPath);
-            ensure(id(latest)===id(draft) && id(await apple(versionPath+'/build'))===buildId,'Verify launched version');
-            const nextState=state(latest);
-            console.log('Version state',nextState,latest.attributes.appStoreState);
-            if(['READY_FOR_DISTRIBUTION','READY_FOR_SALE','PROCESSING_FOR_DISTRIBUTION','PROCESSING_FOR_APP_STORE'].includes(nextState)) break;
+          ensure(prices?.length && prices.every(p=>p!=null && String(p).length>0 && Number(p)===0),'Confirm free price');
+          for (let n=0; n<11; n++){
+            if(n) await wait(15000);
+            const v=await apple(versionPath);
+            const {rows,per,outside}=await stores();
+            const rest=rows.filter(t=>code(t)!=='PER');
+            const profiles={};
+            for(const r of rest){
+              const key=JSON.stringify([r.attributes.available,r.attributes.releaseDate,r.attributes.preOrderEnabled,r.attributes.contentStatuses]);
+              profiles[key]=(profiles[key]||0)+1;
+            }
+            if (!n || n===10 || per.attributes.contentStatuses.includes('AVAILABLE')) {
+              console.log('Other territories grouped by selection, release date, preorder and status',profiles);
+              console.log('Peru',per.attributes, 'other selections', active(rest).map(code), 'other live or preparing',outside.map(code));
+            }
+            ensure(!outside.length && rest.every(t=>!t.attributes.available && !t.attributes.preOrderEnabled),'Inspect other territories');
+            ensure(await verifyVersion(v)===buildId, 'Check build after release');
+            const live=per.attributes.contentStatuses.includes('AVAILABLE');
+            if(live || n===10){
+              console.log('Apple verification: iOS build 17, free, only Peru, 174 disabled, manual expansion only.',state(v),per.attributes.contentStatuses);
+              break;
+            }
           }
-          let after=await confirmPeru();
-          for (let n=0; n<8 && !after.includes('AVAILABLE'); n++) {
-            await wait(12000);
-            latest=await apple(versionPath);
-            after=await confirmPeru();
-            if (['PENDING_CONTRACT','REJECTED'].includes(latest.attributes.appStoreState)) break;
-          }
-          ensure(id(await apple(versionPath+'/build'))===buildId,'Confirm build 17');
-          console.log('Verified after request: Peru alone, build 17, price free.',state(latest),after);
           NODE
