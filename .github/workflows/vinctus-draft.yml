@@ -1,4 +1,4 @@
-name: Vinctus iPhone 17 Peru availability only
+name: Set Vinctus iOS availability to Peru only
 on:
   push:
     branches: [fix/ios-conversations]
@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   store-draft:
-    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '94249cd9fd37da0b03757e9d34f3d020c3029b2f' && github.run_attempt == 1
+    if: github.repository == 'vicenzoscavino1999/vinctus' && github.actor == 'vicenzoscavino1999' && github.event.before == '140fe29d97f5f298312be0731e9ed37b6c2627e8' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ios-release
